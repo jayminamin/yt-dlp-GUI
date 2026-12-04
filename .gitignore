@@ -1,0 +1,15 @@
+node_modules/
+build/
+dist/
+dist-electron/
+release/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+.bin/
+.downloads/
+build-resources/bin/*
+!build-resources/bin/.keep
+

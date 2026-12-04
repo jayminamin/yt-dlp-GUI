@@ -1,0 +1,175 @@
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchSupportedExtractors } from '../lib/api';
+import { HoverHelpText } from './AppleControls';
+import { FEATURED_SITES } from './SiteBrandIcons';
+
+export function SupportedSitesFooter() {
+  const [extractors, setExtractors] = useState<string[]>([]);
+  const [fromEngine, setFromEngine] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetchSupportedExtractors()
+      .then((res) => {
+        if (active) {
+          setExtractors(Array.from(new Set(res.extractors)));
+          setFromEngine(res.fromEngine);
+        }
+      })
+      .catch(() => {
+        // Fallback to featured platforms only
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredExtractors = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return extractors;
+    return extractors.filter((name) => name.toLowerCase().includes(q));
+  }, [extractors, query]);
+
+  return (
+    <footer className="mt-8 border-t border-black/[0.07] pt-5 dark:border-white/[0.08]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
+          <span className="font-medium text-[#3A3A3C] dark:text-[#D1D1D6]">
+            Supported Sites
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">
+            {fromEngine
+              ? `${extractors.length.toLocaleString()} platforms supported`
+              : '1,000+ platforms supported'}
+          </span>
+        </div>
+
+        <HoverHelpText
+          align="right"
+          description="Show or hide the full searchable list of supported websites"
+        >
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
+          >
+            <span>
+              {expanded
+                ? 'Hide full list'
+                : fromEngine
+                  ? `View all ${extractors.length.toLocaleString()} sites`
+                  : 'View all sites'}
+            </span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+        </HoverHelpText>
+      </div>
+
+      {/* Quiet Informational Site List (1 full row on wide screens, 2 full rows of 3 on narrow screens) */}
+      <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2.5 md:flex md:items-center md:justify-between md:gap-x-4">
+        {FEATURED_SITES.map((site) => (
+          <div
+            key={site.id}
+            className="inline-flex min-w-0 items-center gap-1.5 text-xs text-[#6E6E73] dark:text-[#98989D]"
+          >
+            <span className="inline-flex shrink-0 scale-[0.82] opacity-85">
+              {site.renderIcon()}
+            </span>
+            <span className="truncate">{site.name}</span>
+          </div>
+        ))}
+      </div>
+
+      {expanded && (
+        <div className="mt-4 rounded-xl border border-black/[0.06] bg-white/70 p-3.5 dark:border-white/[0.07] dark:bg-[#1E1E22]/70">
+          <HoverHelpText
+            description="Search supported sites by platform or domain name"
+            className="w-full"
+          >
+            <div className="flex w-full items-center rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Search ${extractors.length > 0 ? extractors.length.toLocaleString() : '1,000+'} supported sites...`}
+                aria-label="Search supported sites"
+                className="h-8 min-w-0 flex-1 bg-transparent px-2 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none dark:text-[#F5F5F7]"
+              />
+              {query && (
+                <HoverHelpText align="right" description="Clear site search">
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Clear supported sites search"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[#8E8E93] hover:bg-black/[0.06] hover:text-[#1D1D1F] dark:hover:bg-white/[0.08] dark:hover:text-[#F5F5F7]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </HoverHelpText>
+              )}
+            </div>
+          </HoverHelpText>
+
+          {loading ? (
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-6 animate-pulse rounded-md bg-black/[0.05] dark:bg-white/[0.05]"
+                />
+              ))}
+            </div>
+          ) : !fromEngine ? (
+            <p className="mt-3 text-xs text-[#6E6E73] dark:text-[#98989D]">
+              Install the Video Engine in Settings to browse the full live list of supported sites.
+            </p>
+          ) : filteredExtractors.length === 0 ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
+              <span>No sites matched &ldquo;{query}&rdquo;.</span>
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="font-medium text-[#007AFF] hover:underline dark:text-[#0A84FF]"
+              >
+                Clear search
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <div className="max-h-60 overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3 md:grid-cols-4">
+                  {filteredExtractors.map((name, idx) => (
+                    <div
+                      key={`${name}-${idx}`}
+                      className="truncate py-0.5 text-xs text-[#6E6E73] dark:text-[#98989D]"
+                    >
+                      {name}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <p className="mt-2.5 border-t border-black/[0.06] pt-2 text-[11px] text-[#8E8E93] tabular-nums dark:border-white/[0.07]">
+                {query.trim()
+                  ? `${filteredExtractors.length.toLocaleString()} of ${extractors.length.toLocaleString()} sites matching "${query.trim()}"`
+                  : `${extractors.length.toLocaleString()} supported sites`}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </footer>
+  );
+}

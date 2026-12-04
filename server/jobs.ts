@@ -1,0 +1,412 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import crypto from 'node:crypto';
+import type { Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { DownloadJob, DownloadSettings } from '../shared/types.ts';
+import {
+  buildYtdlpArgs,
+  ensureFfmpegBinary,
+  ensureYtdlpBinary,
+  getActiveDownloadDir,
+  getWebDownloadsRoot,
+  hasCustomDownloadDir,
+  summarizeQuality,
+} from './engine.ts';
+import { resolveConfinedPath } from './security.ts';
+
+interface InternalJob {
+  seq: number;
+  data: DownloadJob;
+  process: ChildProcess | null;
+  jobDir: string;
+}
+
+let nextJobSeq = 1;
+const jobs = new Map<string, InternalJob>();
+const sseClients = new Set<Response>();
+
+const MAX_CONCURRENT = 2;
+
+export function listJobs(): DownloadJob[] {
+  return Array.from(jobs.values())
+    .map((entry) => entry.data)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export function subscribeJobEvents(res: Response): void {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  sseClients.add(res);
+  res.write(`data: ${JSON.stringify({ type: 'snapshot', jobs: listJobs() })}\n\n`);
+
+  const heartbeat = setInterval(() => {
+    res.write(': keepalive\n\n');
+  }, 20000);
+
+  res.on('close', () => {
+    clearInterval(heartbeat);
+    sseClients.delete(res);
+  });
+}
+
+function broadcastJobs(): void {
+  const payload = JSON.stringify({ type: 'snapshot', jobs: listJobs() });
+  for (const client of sseClients) {
+    client.write(`data: ${payload}\n\n`);
+  }
+}
+
+function parseFriendlyError(rawOutput: string): string {
+  const text = rawOutput.toLowerCase();
+  if (text.includes('unsupported url')) {
+    return 'This link is not supported by the media engine.';
+  }
+  if (text.includes('private video') || text.includes('sign in')) {
+    return 'This video is private or requires sign-in access.';
+  }
+  if (text.includes('video unavailable') || text.includes('not available')) {
+    return 'This video is unavailable or has been removed.';
+  }
+  if (text.includes('http error 429') || text.includes('too many requests')) {
+    return 'Rate limited by the source site. Please wait a moment and retry.';
+  }
+  if (text.includes('name resolution') || text.includes('getaddrinfo') || text.includes('network is unreachable')) {
+    return 'Could not reach the media website. Check your internet connection.';
+  }
+  const lines = rawOutput
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^ERROR:\s*/i, '').trim())
+    .filter(Boolean);
+  return lines[lines.length - 1] || 'Download could not be completed.';
+}
+
+function processQueue(): void {
+  let activeCount = Array.from(jobs.values()).filter(
+    (item) => item.data.status === 'downloading' || item.data.status === 'merging',
+  ).length;
+
+  if (activeCount >= MAX_CONCURRENT) return;
+
+  const queuedJobs = Array.from(jobs.values())
+    .filter((item) => item.data.status === 'queued')
+    .sort((a, b) => a.seq - b.seq);
+
+  let startedAny = false;
+  for (const nextJob of queuedJobs) {
+    if (activeCount >= MAX_CONCURRENT) break;
+    // Claim synchronously before async binary lookup so batch enqueues cannot double-start the same job
+    nextJob.data.status = 'downloading';
+    nextJob.data.errorMessage = null;
+    activeCount += 1;
+    startedAny = true;
+    void runJob(nextJob);
+  }
+
+  if (startedAny) {
+    broadcastJobs();
+  }
+}
+
+async function runJob(jobEntry: InternalJob): Promise<void> {
+  const [ytdlpBin, ffmpegBin] = await Promise.all([
+    ensureYtdlpBinary(),
+    ensureFfmpegBinary(),
+  ]);
+
+  if (jobEntry.data.status === 'canceled') {
+    broadcastJobs();
+    processQueue();
+    return;
+  }
+
+  if (!ytdlpBin) {
+    jobEntry.data.status = 'failed';
+    jobEntry.data.errorMessage = 'Could not automatically install yt-dlp. Check your internet connection and retry.';
+    broadcastJobs();
+    processQueue();
+    return;
+  }
+
+  fs.mkdirSync(jobEntry.jobDir, { recursive: true });
+
+  const args = buildYtdlpArgs(
+    jobEntry.data.url,
+    jobEntry.data.settings,
+    jobEntry.jobDir,
+    ffmpegBin,
+  );
+
+  const child = spawn(ytdlpBin, args, { shell: false, windowsHide: true });
+  jobEntry.process = child;
+
+  let stderrBuffer = '';
+  let printedFilePath = '';
+
+  const handleLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+
+    if (trimmed.startsWith('MF_PROG|')) {
+      const parts = trimmed.split('|');
+      const percentStr = (parts[1] ?? '').replace('%', '').trim();
+      const speedStr = (parts[2] ?? '').trim();
+      const etaStr = (parts[3] ?? '').trim();
+      const sizeStr = (parts[4] ?? '').trim();
+      const phaseStr = (parts[5] ?? '').trim();
+      const rawSpeedNum = Number.parseFloat((parts[6] ?? '').trim());
+      const downloadedStr = (parts[7] ?? '').trim();
+
+      const parsedPct = Number.parseFloat(percentStr);
+      if (!Number.isNaN(parsedPct)) {
+        jobEntry.data.progress = Math.max(0, Math.min(100, parsedPct));
+      }
+      if (speedStr && speedStr !== 'NA') jobEntry.data.speed = speedStr;
+      if (Number.isFinite(rawSpeedNum) && rawSpeedNum > 0) {
+        jobEntry.data.speedBytesPerSec = rawSpeedNum;
+        if (rawSpeedNum > jobEntry.data.peakSpeedBytesPerSec) {
+          jobEntry.data.peakSpeedBytesPerSec = rawSpeedNum;
+        }
+      }
+      if (downloadedStr && downloadedStr !== 'NA') {
+        jobEntry.data.downloadedSize = downloadedStr;
+      }
+      if (etaStr && etaStr !== 'NA') jobEntry.data.eta = etaStr;
+      if (sizeStr && sizeStr !== 'NA') jobEntry.data.fileSize = sizeStr;
+      if (phaseStr === 'finished') {
+        jobEntry.data.status = 'merging';
+        jobEntry.data.progress = 99;
+        jobEntry.data.speedBytesPerSec = 0;
+      }
+      broadcastJobs();
+      return;
+    }
+
+    if (trimmed.startsWith('MF_FILE|')) {
+      printedFilePath = trimmed.slice('MF_FILE|'.length).trim();
+      return;
+    }
+
+    if (
+      trimmed.includes('[Merger]') ||
+      trimmed.includes('[ExtractAudio]') ||
+      trimmed.includes('[EmbedThumbnail]') ||
+      trimmed.includes('[SponsorBlock]')
+    ) {
+      jobEntry.data.status = 'merging';
+      broadcastJobs();
+    }
+  };
+
+  let stdoutRem = '';
+  child.stdout.on('data', (chunk: Buffer) => {
+    const combined = stdoutRem + chunk.toString('utf8');
+    const lines = combined.split(/\r?\n/);
+    stdoutRem = lines.pop() ?? '';
+    for (const line of lines) handleLine(line);
+  });
+
+  child.stderr.on('data', (chunk: Buffer) => {
+    stderrBuffer += chunk.toString('utf8');
+    if (stderrBuffer.length > 8192) {
+      stderrBuffer = stderrBuffer.slice(-8192);
+    }
+  });
+
+  child.on('error', (err) => {
+    jobEntry.process = null;
+    if (jobEntry.data.status !== 'canceled') {
+      jobEntry.data.status = 'failed';
+      jobEntry.data.errorMessage = err.message || 'Unable to start download process.';
+      broadcastJobs();
+    }
+    void processQueue();
+  });
+
+  child.on('close', (code) => {
+    if (stdoutRem) handleLine(stdoutRem);
+    jobEntry.process = null;
+
+    if (jobEntry.data.status === 'canceled') {
+      broadcastJobs();
+      void processQueue();
+      return;
+    }
+
+    if (code === 0) {
+      let finalFile = printedFilePath;
+      if (!finalFile || !fs.existsSync(finalFile)) {
+        const files = fs.existsSync(jobEntry.jobDir)
+          ? fs.readdirSync(jobEntry.jobDir).filter((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'))
+          : [];
+        if (files.length > 0) {
+          finalFile = path.join(jobEntry.jobDir, files[0]);
+        }
+      }
+
+      if (finalFile && fs.existsSync(finalFile)) {
+        const stat = fs.statSync(finalFile);
+        jobEntry.data.outputFileName = path.basename(finalFile);
+        jobEntry.data.localFilePath = finalFile;
+        jobEntry.data.fileSize = formatBytes(stat.size);
+      }
+
+      jobEntry.data.status = 'completed';
+      jobEntry.data.progress = 100;
+      jobEntry.data.speed = '';
+      jobEntry.data.speedBytesPerSec = 0;
+      jobEntry.data.eta = '';
+      jobEntry.data.completedAt = Date.now();
+    } else {
+      jobEntry.data.status = 'failed';
+      jobEntry.data.speedBytesPerSec = 0;
+      jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer);
+    }
+
+    broadcastJobs();
+    void processQueue();
+  });
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let val = bytes;
+  let idx = 0;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx += 1;
+  }
+  return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+}
+
+export function enqueueJob(params: {
+  url: string;
+  title?: string;
+  author?: string;
+  thumbnail?: string | null;
+  settings: DownloadSettings;
+}): DownloadJob {
+  const id = crypto.randomUUID();
+  const isDesktop = process.env.MEDIAFORGE_DESKTOP === '1';
+  const presetSaveDir =
+    typeof params.settings.saveDir === 'string' &&
+    params.settings.saveDir.trim().length > 0
+      ? params.settings.saveDir.trim()
+      : null;
+  const jobDir = presetSaveDir
+    ? presetSaveDir
+    : isDesktop || hasCustomDownloadDir()
+      ? getActiveDownloadDir()
+      : path.join(getWebDownloadsRoot(), id);
+
+  const job: DownloadJob = {
+    id,
+    url: params.url,
+    title: params.title?.trim() || params.url,
+    author: params.author?.trim() || 'Media Link',
+    thumbnail: params.thumbnail ?? null,
+    qualitySummary: summarizeQuality(params.settings),
+    status: 'queued',
+    progress: 0,
+    speed: '',
+    speedBytesPerSec: 0,
+    peakSpeedBytesPerSec: 0,
+    downloadedSize: '',
+    eta: '',
+    fileSize: '—',
+    outputFileName: null,
+    localFilePath: null,
+    errorMessage: null,
+    createdAt: Date.now(),
+    completedAt: null,
+    settings: params.settings,
+  };
+
+  const seq = nextJobSeq++;
+  jobs.set(id, { seq, data: job, process: null, jobDir });
+  broadcastJobs();
+  processQueue();
+  return job;
+}
+
+export function cancelJob(id: string): DownloadJob | null {
+  const entry = jobs.get(id);
+  if (!entry) return null;
+  entry.data.status = 'canceled';
+  if (entry.process) {
+    entry.process.kill('SIGTERM');
+  }
+  broadcastJobs();
+  void processQueue();
+  return entry.data;
+}
+
+export function retryJob(id: string): DownloadJob | null {
+  const entry = jobs.get(id);
+  if (!entry) return null;
+  entry.data.status = 'queued';
+  entry.data.progress = 0;
+  entry.data.speed = '';
+  entry.data.speedBytesPerSec = 0;
+  entry.data.peakSpeedBytesPerSec = 0;
+  entry.data.downloadedSize = '';
+  entry.data.eta = '';
+  entry.data.errorMessage = null;
+  entry.data.completedAt = null;
+  broadcastJobs();
+  void processQueue();
+  return entry.data;
+}
+
+export function removeJob(id: string): boolean {
+  const entry = jobs.get(id);
+  if (!entry) return false;
+  if (entry.process) {
+    entry.data.status = 'canceled';
+    entry.process.kill('SIGTERM');
+  }
+  if (process.env.MEDIAFORGE_DESKTOP !== '1') {
+    const confined = resolveConfinedPath(getWebDownloadsRoot(), id);
+    if (confined && fs.existsSync(confined)) {
+      fs.rmSync(confined, { recursive: true, force: true });
+    }
+  }
+  jobs.delete(id);
+  broadcastJobs();
+  return true;
+}
+
+export function clearFinishedJobs(): void {
+  for (const [id, entry] of jobs.entries()) {
+    if (
+      entry.data.status === 'completed' ||
+      entry.data.status === 'failed' ||
+      entry.data.status === 'canceled'
+    ) {
+      removeJob(id);
+    }
+  }
+}
+
+export function getJobFileForDownload(id: string): { filePath: string; fileName: string } | null {
+  const entry = jobs.get(id);
+  if (!entry || entry.data.status !== 'completed' || !entry.data.outputFileName) {
+    return null;
+  }
+
+  const root = entry.jobDir;
+
+  const safePath = resolveConfinedPath(root, entry.data.outputFileName);
+  if (!safePath || !fs.existsSync(safePath)) {
+    return null;
+  }
+
+  return {
+    filePath: safePath,
+    fileName: entry.data.outputFileName,
+  };
+}

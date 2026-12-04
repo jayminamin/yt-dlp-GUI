@@ -1,0 +1,6 @@
+{
+  "name": "MediaForge",
+  "description": "One-click desktop and web media downloader powered by yt-dlp and ffmpeg with zero terminal setup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
