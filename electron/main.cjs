@@ -118,15 +118,26 @@ async function startLocalBackend() {
 
 function createWindow(port) {
   const iconPath = path.join(app.getAppPath(), 'electron', 'resources', 'icon.png');
+  const isMac = process.platform === 'darwin';
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 860,
     minWidth: 1024,
     minHeight: 700,
-    backgroundColor: '#0B0F17',
+    backgroundColor: '#141416',
     title: 'MediaForge',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(!isMac
+      ? {
+          titleBarOverlay: {
+            color: '#141416',
+            symbolColor: '#98989D',
+            height: 36,
+          },
+        }
+      : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -178,6 +189,19 @@ ipcMain.handle('mediaforge:open-folder', async (_event, folderPath) => {
       : path.resolve(os.homedir(), 'Downloads', 'MediaForge');
   fs.mkdirSync(target, { recursive: true });
   await shell.openPath(target);
+});
+
+ipcMain.handle('mediaforge:set-titlebar-theme', (_event, isDark) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const dark = Boolean(isDark);
+  mainWindow.setBackgroundColor(dark ? '#141416' : '#F5F5F7');
+  if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
+    mainWindow.setTitleBarOverlay({
+      color: dark ? '#141416' : '#F5F5F7',
+      symbolColor: dark ? '#98989D' : '#1D1D1F',
+      height: 36,
+    });
+  }
 });
 
 app.on('second-instance', () => {

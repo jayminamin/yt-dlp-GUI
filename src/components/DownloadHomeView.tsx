@@ -1,5 +1,8 @@
 import {
   AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Film,
   FolderOpen,
@@ -20,6 +23,7 @@ import type {
   EngineStatus,
   FetchedMediaItem,
   OutputContainer,
+  PlaylistEntryPreview,
   PlaylistMode,
   PresetProfile,
   QualityPresetId,
@@ -54,6 +58,10 @@ interface DownloadHomeViewProps {
     updater: (prev: DownloadSettings) => DownloadSettings,
   ) => void;
   fetchedItems: FetchedMediaItem[];
+  selectedPlaylistEntries: Record<string, number[]>;
+  onTogglePlaylistEntry: (sourceUrl: string, entryIndex: number) => void;
+  onSelectAllPlaylistEntries: (sourceUrl: string) => void;
+  onClearPlaylistEntries: (sourceUrl: string) => void;
   onRemoveFetchedItem: (sourceUrl: string) => void;
   inspecting: boolean;
   inspectProgress: { done: number; total: number } | null;
@@ -160,6 +168,10 @@ export function DownloadHomeView({
   onResetToPreset,
   onUpdateDraftSettings,
   fetchedItems,
+  selectedPlaylistEntries,
+  onTogglePlaylistEntry,
+  onSelectAllPlaylistEntries,
+  onClearPlaylistEntries,
   onRemoveFetchedItem,
   inspecting,
   inspectProgress,
@@ -172,11 +184,24 @@ export function DownloadHomeView({
   onInstallEngine,
   onPickSaveFolder,
 }: DownloadHomeViewProps) {
+  const [expandedPlaylistUrls, setExpandedPlaylistUrls] = useState<
+    Record<string, boolean>
+  >({});
+
   const parsedBatch = useMemo(() => parseBatchLinks(batchInput), [batchInput]);
   const hasFetchableInput = batchMode
     ? parsedBatch.validLinks.length > 0
     : Boolean(urlInput.trim());
   const hasFetched = fetchedItems.length > 0;
+
+  const totalDownloadCount = useMemo(() => {
+    return fetchedItems.reduce((acc, item) => {
+      if (item.playlistEntries && item.playlistEntries.length > 0) {
+        return acc + (selectedPlaylistEntries[item.sourceUrl]?.length ?? 0);
+      }
+      return acc + 1;
+    }, 0);
+  }, [fetchedItems, selectedPlaylistEntries]);
 
   const resolvedSaveDir =
     draftSettings.saveDir || engineStatus?.activeDownloadDir;
@@ -657,7 +682,7 @@ export function DownloadHomeView({
         </section>
       )}
 
-      {/* Dedicated Cinematic Media Card (Single or Multi-Item Matching Style, 3 Visible + Scrollbar) */}
+      {/* Dedicated Cinematic Media Card (Single, Playlist Selection, or Multi-Item, 3 Visible + Scrollbar) */}
       {!inspecting && !inspectError && hasFetched && (
         <section
           aria-label="Fetched media preview"
@@ -667,6 +692,138 @@ export function DownloadHomeView({
             (() => {
               const item = fetchedItems[0];
               const isPlaylistItem = item.isPlaylist || hasPlaylistDetected;
+              const entries: PlaylistEntryPreview[] = item.playlistEntries ?? [];
+
+              if (entries.length > 0) {
+                const selectedSet = new Set(
+                  selectedPlaylistEntries[item.sourceUrl] ?? [],
+                );
+                const selectedCount = entries.filter((e) =>
+                  selectedSet.has(e.index),
+                ).length;
+
+                return (
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-3 dark:border-white/[0.07]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#007AFF] dark:text-[#0A84FF]">
+                            {item.extractor}
+                          </p>
+                          <span className="text-[11px] font-semibold text-[#34C759] dark:text-[#30D158]">
+                            · Playlist
+                          </span>
+                          <span className="text-[11px] text-[#6E6E73] tabular-nums dark:text-[#98989D]">
+                            · {selectedCount} of {entries.length} selected
+                          </span>
+                        </div>
+                        <h3 className="mt-0.5 truncate font-display text-sm font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+                          {item.title}
+                        </h3>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={selectedCount === entries.length}
+                          onClick={() => onSelectAllPlaylistEntries(item.sourceUrl)}
+                          className="inline-flex h-7 items-center rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 text-[11px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selectedCount === 0}
+                          onClick={() => onClearPlaylistEntries(item.sourceUrl)}
+                          className="inline-flex h-7 items-center rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 text-[11px] font-semibold text-[#6E6E73] transition-colors hover:bg-[#E8E8ED] hover:text-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#98989D] dark:hover:bg-[#36363E] dark:hover:text-[#F5F5F7] whitespace-nowrap"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Shows max 3 full cinematic cards at a time with vertical scrollbar */}
+                    <div className="max-h-[546px] space-y-3 overflow-y-auto p-3.5">
+                      {entries.map((entry) => {
+                        const isSelected = selectedSet.has(entry.index);
+                        return (
+                          <div
+                            key={`${item.sourceUrl}-entry-${entry.index}`}
+                            onClick={() =>
+                              onTogglePlaylistEntry(item.sourceUrl, entry.index)
+                            }
+                            className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all sm:flex-row ${
+                              isSelected
+                                ? 'border-[#007AFF]/30 bg-[#007AFF]/[0.025] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/[0.04]'
+                                : 'border-black/[0.07] bg-[#F5F5F7]/55 opacity-70 hover:opacity-100 dark:border-white/[0.08] dark:bg-[#141416]/70'
+                            }`}
+                          >
+                            <CinematicThumbnail
+                              src={entry.thumbnail}
+                              alt={entry.title}
+                              durationSeconds={entry.durationSeconds}
+                              className="w-full sm:w-[270px]"
+                            />
+
+                            <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
+                              <div className="min-w-0">
+                                <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#007AFF] tabular-nums dark:text-[#0A84FF]">
+                                  #{entry.index} · {item.extractor}
+                                </p>
+
+                                <h4 className="mt-1.5 line-clamp-2 font-display text-[15px] font-bold leading-snug tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+                                  {entry.title}
+                                </h4>
+
+                                <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                                  <span className="font-medium text-[#1D1D1F]/80 dark:text-[#F5F5F7]/85">
+                                    {entry.author}
+                                  </span>
+                                  {entry.durationSeconds !== null && (
+                                    <>
+                                      <span>·</span>
+                                      <span className="tabular-nums">
+                                        {formatDuration(entry.durationSeconds)}
+                                      </span>
+                                    </>
+                                  )}
+                                </p>
+                              </div>
+
+                              <div className="mt-3 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5 dark:border-white/[0.07]">
+                                <span className="truncate text-[11px] text-[#8E8E93]">
+                                  {getDisplayHost(entry.webpageUrl || item.sourceUrl)}
+                                </span>
+
+                                <button
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onTogglePlaylistEntry(
+                                      item.sourceUrl,
+                                      entry.index,
+                                    );
+                                  }}
+                                  className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                                    isSelected
+                                      ? 'border border-[#007AFF]/25 bg-[#007AFF]/10 text-[#007AFF] hover:bg-[#007AFF]/15 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/12 dark:text-[#66B2FF] dark:hover:bg-[#0A84FF]/20'
+                                      : 'border border-black/[0.08] bg-transparent text-[#6E6E73] hover:border-black/[0.15] hover:text-[#1D1D1F] dark:border-white/[0.1] dark:text-[#98989D] dark:hover:border-white/[0.2] dark:hover:text-[#F5F5F7]'
+                                  }`}
+                                >
+                                  {isSelected && <Check className="h-3 w-3" />}
+                                  <span>{isSelected ? 'Selected' : 'Select'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
               return (
                 <div className="flex flex-col sm:flex-row">
                   <CinematicThumbnail
@@ -731,7 +888,12 @@ export function DownloadHomeView({
                   <span className="tabular-nums">
                     {fetchedItems.length}
                   </span>{' '}
-                  videos
+                  links
+                  {totalDownloadCount !== fetchedItems.length && (
+                    <span className="ml-1.5 font-normal text-[#6E6E73] tabular-nums dark:text-[#98989D]">
+                      ({totalDownloadCount} selected)
+                    </span>
+                  )}
                 </p>
                 {hasPlaylistDetected && (
                   <span className="text-[11px] font-semibold text-[#34C759] dark:text-[#30D158]">
@@ -742,80 +904,208 @@ export function DownloadHomeView({
 
               {/* Shows ~3 full cinematic cards at a time with vertical scrollbar */}
               <div className="max-h-[546px] space-y-3 overflow-y-auto p-3.5">
-                {fetchedItems.map((item, idx) => (
-                  <div
-                    key={`${item.sourceUrl}-${idx}`}
-                    className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-[#F5F5F7]/55 sm:flex-row dark:border-white/[0.08] dark:bg-[#141416]/70"
-                  >
-                    <CinematicThumbnail
-                      src={item.thumbnail}
-                      alt={item.title}
-                      durationSeconds={item.durationSeconds}
-                      className="w-full sm:w-[270px]"
-                    />
+                {fetchedItems.map((item, idx) => {
+                  const entries = item.playlistEntries ?? [];
+                  const hasSelectableEntries = entries.length > 0;
+                  const selectedSet = new Set(
+                    selectedPlaylistEntries[item.sourceUrl] ?? [],
+                  );
+                  const selectedCount = hasSelectableEntries
+                    ? entries.filter((e) => selectedSet.has(e.index)).length
+                    : 0;
+                  const isExpanded = Boolean(expandedPlaylistUrls[item.sourceUrl]);
 
-                    <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
-                      <div className="min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#007AFF] dark:text-[#0A84FF]">
-                            {item.extractor}
-                            {item.isPlaylist && (
-                              <span className="text-[#34C759] dark:text-[#30D158]">
-                                {' · '}Playlist
-                                {item.playlistCount ? ` (${item.playlistCount} items)` : ''}
+                  return (
+                    <div
+                      key={`${item.sourceUrl}-${idx}`}
+                      className="overflow-hidden rounded-xl border border-black/[0.07] bg-[#F5F5F7]/55 dark:border-white/[0.08] dark:bg-[#141416]/70"
+                    >
+                      <div className="flex flex-col sm:flex-row">
+                        <CinematicThumbnail
+                          src={item.thumbnail}
+                          alt={item.title}
+                          durationSeconds={item.durationSeconds}
+                          className="w-full sm:w-[270px]"
+                        />
+
+                        <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
+                          <div className="min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-[#007AFF] dark:text-[#0A84FF]">
+                                {item.extractor}
+                                {item.isPlaylist && (
+                                  <span className="text-[#34C759] dark:text-[#30D158]">
+                                    {' · '}Playlist
+                                    {item.playlistCount ? ` (${item.playlistCount} items)` : ''}
+                                  </span>
+                                )}
+                              </p>
+
+                              <HoverHelpText
+                                align="right"
+                                description="Remove this link from the batch"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveFetchedItem(item.sourceUrl)}
+                                  aria-label={`Remove ${item.title}`}
+                                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#8E8E93] hover:bg-black/[0.06] hover:text-[#D70015] dark:hover:bg-white/[0.08] dark:hover:text-[#FF453A]"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </HoverHelpText>
+                            </div>
+
+                            <h3 className="mt-1 line-clamp-2 font-display text-[15px] font-bold leading-snug tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+                              {item.title}
+                            </h3>
+
+                            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                              <span className="font-medium text-[#1D1D1F]/80 dark:text-[#F5F5F7]/85">
+                                {item.author}
                               </span>
+                              {item.durationSeconds !== null && (
+                                <>
+                                  <span>·</span>
+                                  <span className="tabular-nums">
+                                    {formatDuration(item.durationSeconds)}
+                                  </span>
+                                </>
+                              )}
+                              {item.chapters.length > 0 && (
+                                <span>· {item.chapters.length} chapters</span>
+                              )}
+                              {item.subtitles.length > 0 && (
+                                <span>· {item.subtitles.length} captions</span>
+                              )}
+                              {item.inspectFailed && <span>· Ready to download</span>}
+                            </p>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-2.5 dark:border-white/[0.07]">
+                            <span className="truncate text-[11px] text-[#8E8E93]">
+                              {getDisplayHost(item.webpageUrl || item.sourceUrl)}
+                            </span>
+
+                            {hasSelectableEntries && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPlaylistUrls((prev) => ({
+                                    ...prev,
+                                    [item.sourceUrl]: !prev[item.sourceUrl],
+                                  }))
+                                }
+                                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                                  isExpanded
+                                    ? 'border border-[#007AFF]/25 bg-[#007AFF]/10 text-[#007AFF] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/12 dark:text-[#66B2FF]'
+                                    : 'border border-black/[0.08] bg-transparent text-[#6E6E73] hover:border-black/[0.15] hover:text-[#1D1D1F] dark:border-white/[0.1] dark:text-[#98989D] dark:hover:border-white/[0.2] dark:hover:text-[#F5F5F7]'
+                                }`}
+                              >
+                                <span className="tabular-nums">
+                                  Select ({selectedCount}/{entries.length})
+                                </span>
+                                {isExpanded ? (
+                                  <ChevronUp className="h-3 w-3" />
+                                ) : (
+                                  <ChevronDown className="h-3 w-3" />
+                                )}
+                              </button>
                             )}
-                          </p>
-
-                          <HoverHelpText
-                            align="right"
-                            description="Remove this video from the batch"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => onRemoveFetchedItem(item.sourceUrl)}
-                              aria-label={`Remove ${item.title}`}
-                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#8E8E93] hover:bg-black/[0.06] hover:text-[#D70015] dark:hover:bg-white/[0.08] dark:hover:text-[#FF453A]"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </HoverHelpText>
+                          </div>
                         </div>
-
-                        <h3 className="mt-1 line-clamp-2 font-display text-[15px] font-bold leading-snug tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-                          {item.title}
-                        </h3>
-
-                        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
-                          <span className="font-medium text-[#1D1D1F]/80 dark:text-[#F5F5F7]/85">
-                            {item.author}
-                          </span>
-                          {item.durationSeconds !== null && (
-                            <>
-                              <span>·</span>
-                              <span className="tabular-nums">
-                                {formatDuration(item.durationSeconds)}
-                              </span>
-                            </>
-                          )}
-                          {item.chapters.length > 0 && (
-                            <span>· {item.chapters.length} chapters</span>
-                          )}
-                          {item.subtitles.length > 0 && (
-                            <span>· {item.subtitles.length} captions</span>
-                          )}
-                          {item.inspectFailed && <span>· Ready to download</span>}
-                        </p>
                       </div>
 
-                      <div className="mt-3 border-t border-black/[0.06] pt-2.5 dark:border-white/[0.07]">
-                        <span className="block truncate text-[11px] text-[#8E8E93]">
-                          {getDisplayHost(item.webpageUrl || item.sourceUrl)}
-                        </span>
-                      </div>
+                      {hasSelectableEntries && isExpanded && (
+                        <div className="border-t border-black/[0.06] bg-white/80 dark:border-white/[0.07] dark:bg-[#1A1A1E]/85">
+                          <div className="flex items-center justify-between gap-2 border-b border-black/[0.05] px-3.5 py-2 dark:border-white/[0.06]">
+                            <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums dark:text-[#98989D]">
+                              {selectedCount} of {entries.length} videos selected
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={selectedCount === entries.length}
+                                onClick={() =>
+                                  onSelectAllPlaylistEntries(item.sourceUrl)
+                                }
+                                className="inline-flex h-6 items-center rounded-md border border-black/[0.08] bg-[#F5F5F7] px-2 text-[10.5px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7]"
+                              >
+                                Select All
+                              </button>
+                              <button
+                                type="button"
+                                disabled={selectedCount === 0}
+                                onClick={() =>
+                                  onClearPlaylistEntries(item.sourceUrl)
+                                }
+                                className="inline-flex h-6 items-center rounded-md border border-black/[0.08] bg-[#F5F5F7] px-2 text-[10.5px] font-semibold text-[#6E6E73] transition-colors hover:bg-[#E8E8ED] disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#98989D]"
+                              >
+                                Clear
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Capped at 3 visible items at a time */}
+                          <div className="max-h-[192px] divide-y divide-black/[0.05] overflow-y-auto dark:divide-white/[0.06]">
+                            {entries.map((entry) => {
+                              const isSelected = selectedSet.has(entry.index);
+                              return (
+                                <div
+                                  key={`${item.sourceUrl}-sub-${entry.index}`}
+                                  onClick={() =>
+                                    onTogglePlaylistEntry(
+                                      item.sourceUrl,
+                                      entry.index,
+                                    )
+                                  }
+                                  className="flex cursor-pointer items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                                >
+                                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                    <span className="w-6 shrink-0 text-[11px] font-semibold text-[#8E8E93] tabular-nums">
+                                      #{entry.index}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="truncate text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
+                                        {entry.title}
+                                      </p>
+                                      <p className="truncate text-[10.5px] text-[#6E6E73] tabular-nums dark:text-[#98989D]">
+                                        {entry.author}
+                                        {entry.durationSeconds !== null
+                                          ? ` · ${formatDuration(entry.durationSeconds)}`
+                                          : ''}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    aria-pressed={isSelected}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onTogglePlaylistEntry(
+                                        item.sourceUrl,
+                                        entry.index,
+                                      );
+                                    }}
+                                    className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[10.5px] font-medium transition-colors whitespace-nowrap ${
+                                      isSelected
+                                        ? 'border border-[#007AFF]/25 bg-[#007AFF]/10 text-[#007AFF] hover:bg-[#007AFF]/15 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/12 dark:text-[#66B2FF] dark:hover:bg-[#0A84FF]/20'
+                                        : 'border border-black/[0.08] bg-transparent text-[#6E6E73] hover:border-black/[0.15] hover:text-[#1D1D1F] dark:border-white/[0.1] dark:text-[#98989D] dark:hover:border-white/[0.2] dark:hover:text-[#F5F5F7]'
+                                    }`}
+                                  >
+                                    {isSelected && <Check className="h-3 w-3" />}
+                                    <span>{isSelected ? 'Selected' : 'Select'}</span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1122,7 +1412,7 @@ export function DownloadHomeView({
             </div>
           </div>
 
-          {/* Playlist Options (Always Visible; Muted When Unavailable) */}
+          {/* Playlist Options (Always Visible; Strictly Single Line) */}
           <div
             aria-disabled={!hasFetched || !hasPlaylistDetected}
             className={`border-t border-black/[0.06] px-4 py-3 transition-opacity dark:border-white/[0.07] ${
@@ -1131,54 +1421,57 @@ export function DownloadHomeView({
                 : 'pointer-events-none select-none opacity-45'
             }`}
           >
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div className="flex min-w-0 items-center gap-2">
                 <ListOrdered className="h-3.5 w-3.5 shrink-0 text-[#34C759]" />
                 <HoverHelpText description="Choose whether to download only the linked video, the full playlist, or specific item numbers">
-                  <span className="text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  <span className="whitespace-nowrap text-xs font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
                     Playlist
                   </span>
                 </HoverHelpText>
                 {hasFetched && hasPlaylistDetected && playlistItemCount !== null ? (
-                  <span className="text-[11px] text-[#6E6E73] tabular-nums dark:text-[#98989D]">
+                  <span className="truncate text-[11px] text-[#6E6E73] tabular-nums dark:text-[#98989D]">
                     · {playlistItemCount} items
                   </span>
                 ) : (
-                  <span className="text-[11px] text-[#6E6E73] dark:text-[#98989D]">
+                  <span className="truncate text-[11px] text-[#6E6E73] dark:text-[#98989D]">
                     {hasFetched ? '· Single video link' : '· Available for playlist links'}
                   </span>
                 )}
               </div>
 
-              <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
-                <AppleSelect
-                  id="mf-playlist-mode"
-                  ariaLabel="Playlist download mode"
-                  disabled={!hasFetched || !hasPlaylistDetected}
-                  value={draftSettings.playlist.mode}
-                  onChange={(val) =>
-                    onUpdateDraftSettings((prev) => ({
-                      ...prev,
-                      playlist: {
-                        ...prev.playlist,
-                        mode: val as PlaylistMode,
-                      },
-                    }))
-                  }
-                  options={[
-                    { value: 'single', label: 'Single Video Only' },
-                    { value: 'all', label: 'Entire Playlist' },
-                    { value: 'range', label: 'Specific Item Range' },
-                  ]}
-                  description="Select how playlist links should be downloaded"
-                  align="right"
-                  className="w-full sm:w-auto sm:min-w-[168px]"
-                />
+              <div className="flex w-full flex-nowrap items-center gap-2 sm:w-auto sm:shrink-0">
+                <div className="min-w-0 flex-1 sm:w-[152px] sm:flex-none">
+                  <AppleSelect
+                    id="mf-playlist-mode"
+                    ariaLabel="Playlist download mode"
+                    disabled={!hasFetched || !hasPlaylistDetected}
+                    value={draftSettings.playlist.mode}
+                    onChange={(val) =>
+                      onUpdateDraftSettings((prev) => ({
+                        ...prev,
+                        playlist: {
+                          ...prev.playlist,
+                          mode: val as PlaylistMode,
+                        },
+                      }))
+                    }
+                    options={[
+                      { value: 'single', label: 'Single Video Only' },
+                      { value: 'all', label: 'Entire Playlist' },
+                      { value: 'range', label: 'Selected Range' },
+                    ]}
+                    description="Select how playlist links should be downloaded"
+                    align="right"
+                    className="w-full"
+                  />
+                </div>
 
                 {draftSettings.playlist.mode === 'range' && (
                   <HoverHelpText
                     align="right"
                     description="Enter item numbers or ranges, e.g. 1-5 or 1,3,7-10"
+                    className="shrink-0"
                   >
                     <input
                       type="text"
@@ -1192,7 +1485,7 @@ export function DownloadHomeView({
                       }
                       placeholder="1-5"
                       aria-label="Playlist item range"
-                      className="h-8 w-20 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]"
+                      className="h-8 w-16 shrink-0 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:w-20 sm:px-2.5 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]"
                     />
                   </HoverHelpText>
                 )}
@@ -1201,8 +1494,9 @@ export function DownloadHomeView({
                   <HoverHelpText
                     align="right"
                     description="Download playlist entries in reverse order"
+                    className="shrink-0"
                   >
-                    <label className="inline-flex items-center gap-2 pl-1 text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">
+                    <label className="inline-flex shrink-0 items-center gap-1.5 pl-0.5 text-xs font-medium text-[#6E6E73] whitespace-nowrap dark:text-[#98989D]">
                       <span>Reverse</span>
                       <AppleSwitch
                         disabled={!hasFetched || !hasPlaylistDetected}
@@ -1338,14 +1632,16 @@ export function DownloadHomeView({
               align="right"
               description={
                 hasFetched
-                  ? 'Start downloading and track progress in Queue'
+                  ? totalDownloadCount === 0
+                    ? 'Select at least one video from the playlist to start downloading'
+                    : 'Start downloading and track progress in Queue'
                   : 'Fetch a link above first to enable downloading'
               }
               className="w-full sm:w-auto"
             >
               <button
                 type="button"
-                disabled={!hasFetched || startingDownload}
+                disabled={!hasFetched || startingDownload || totalDownloadCount === 0}
                 onClick={onStartDownload}
                 className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF] whitespace-nowrap sm:w-auto sm:shrink-0"
               >
@@ -1359,7 +1655,7 @@ export function DownloadHomeView({
                     <Download className="h-3.5 w-3.5" />
                     <span>
                       Complete Download
-                      {fetchedItems.length > 1 ? ` (${fetchedItems.length})` : ''}
+                      {totalDownloadCount > 1 ? ` (${totalDownloadCount})` : ''}
                     </span>
                   </>
                 )}

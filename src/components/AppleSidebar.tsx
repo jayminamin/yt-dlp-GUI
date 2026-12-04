@@ -107,7 +107,11 @@ export function AppleSidebar({
             : `hidden sm:sticky sm:top-3 sm:z-30 sm:my-3 sm:ml-3 sm:flex sm:h-[calc(100vh-1.5rem)] ${
                 isCollapsed ? 'sm:w-[72px] sm:p-4' : 'sm:w-[280px] sm:p-4'
               }`
-        } shrink-0 flex-col justify-between overflow-y-auto rounded-[24px] border border-black/[0.07] bg-white/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.05)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1C1C20]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.45)]`}
+        } shrink-0 flex-col justify-between overflow-y-auto rounded-[24px] border border-black/[0.07] bg-white/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.05)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1C1C20]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.45)] ${
+          typeof window !== 'undefined' && window.mediaforgeDesktop?.platform === 'darwin'
+            ? 'sm:pt-9'
+            : ''
+        }`}
       >
         <div className="space-y-4">
           {/* Top Title + Collapse/Close Control (hidden when locked collapsed on compact screens) */}
@@ -199,18 +203,20 @@ export function AppleSidebar({
                   {isCollapsed && activeJobCount > 0 && (
                     <span
                       aria-hidden="true"
-                      className="block absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#007AFF] ring-2 ring-white dark:bg-[#0A84FF] dark:ring-[#1C1C20]"
+                      className={`block absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ${
+                        isQueueActive
+                          ? 'bg-white ring-[#007AFF] dark:ring-[#0A84FF]'
+                          : 'bg-[#007AFF] ring-white dark:bg-[#0A84FF] dark:ring-[#1C1C20]'
+                      }`}
                     />
                   )}
                 </span>
                 <span className={labelCollapseClass}>Queue</span>
               </span>
 
-              {activeJobCount > 0 && (
+              {!isCollapsed && activeJobCount > 0 && (
                 <span
-                  className={`${
-                    isCollapsed ? 'hidden' : ''
-                  } inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
+                  className={`inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${
                     isQueueActive
                       ? 'bg-white/25 text-white'
                       : 'bg-[#1D1D1F] text-white dark:bg-white/15 dark:text-[#F5F5F7]'

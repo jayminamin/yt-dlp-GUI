@@ -7,10 +7,12 @@ import type {
 
 export interface DesktopBridge {
   isDesktop: boolean;
+  platform?: string;
   selectFolder: () => Promise<string | null>;
   showInFolder: (filePath: string) => Promise<void>;
   openFile: (filePath: string) => Promise<void>;
   openFolder?: (folderPath?: string) => Promise<void>;
+  setTitleBarTheme?: (isDark: boolean) => Promise<void>;
 }
 
 declare global {

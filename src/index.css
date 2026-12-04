@@ -49,3 +49,13 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(120, 120, 128, 0.48);
 }
+
+.desktop-drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.desktop-no-drag {
+  -webkit-app-region: no-drag;
+}
+

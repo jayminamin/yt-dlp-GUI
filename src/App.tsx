@@ -184,9 +184,10 @@ function saveBuiltInPresetOverrides(presets: PresetProfile[]) {
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(THEME_KEY) === 'dark';
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === null ? true : saved === 'dark';
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -202,6 +203,7 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+    void window.mediaforgeDesktop?.setTitleBarTheme?.(isDark);
   }, [isDark]);
 
   const [activeSection, setActiveSection] = useState<AppleNavSection>('download');
@@ -282,9 +284,9 @@ export default function App() {
       const initial = [...loadBuiltInPresets(), ...loadCustomPresets()];
       if (saved === CUSTOM_PRESET_ID) return CUSTOM_PRESET_ID;
       if (saved && initial.some((p) => p.id === saved)) return saved;
-      return initial[0]?.id ?? CUSTOM_PRESET_ID;
+      return CUSTOM_PRESET_ID;
     } catch {
-      return BUILT_IN_PRESETS[0].id;
+      return CUSTOM_PRESET_ID;
     }
   });
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
@@ -346,7 +348,7 @@ export default function App() {
         return null;
       }
     })();
-    if (savedId === CUSTOM_PRESET_ID) {
+    if (!savedId || savedId === CUSTOM_PRESET_ID) {
       try {
         const customRaw = localStorage.getItem(CUSTOM_MANUAL_SETTINGS_KEY);
         if (customRaw) return mergeWithDefaultSettings(JSON.parse(customRaw));
@@ -384,6 +386,9 @@ export default function App() {
   }, [draftSettings, activePresetId]);
 
   const [fetchedItems, setFetchedItems] = useState<FetchedMediaItem[]>([]);
+  const [selectedPlaylistEntries, setSelectedPlaylistEntries] = useState<
+    Record<string, number[]>
+  >({});
   const [inspecting, setInspecting] = useState(false);
   const [inspectProgress, setInspectProgress] = useState<{
     done: number;
@@ -923,6 +928,215 @@ export default function App() {
     setActiveSection('presets');
   };
 
+  const isPurePlaylistLink = (rawUrl: string): boolean => {
+    try {
+      const parsed = new URL(rawUrl);
+      const hasSingleVideo =
+        parsed.searchParams.has('v') ||
+        parsed.hostname.toLowerCase().includes('youtu.be');
+      const pathLower = parsed.pathname.toLowerCase();
+      const hasPlaylistPath =
+        pathLower.includes('/playlist') ||
+        pathLower.includes('/playlists/') ||
+        pathLower.includes('/sets/') ||
+        pathLower.includes('/album/');
+      const hasListParam =
+        parsed.searchParams.has('list') || parsed.searchParams.has('playlist');
+      return hasPlaylistPath || (hasListParam && !hasSingleVideo);
+    } catch {
+      return false;
+    }
+  };
+
+  const parsePlaylistRangeIndices = (
+    rawItems: string,
+    availableIndices: number[],
+  ): number[] => {
+    const allowed = new Set(availableIndices);
+    const chosen = new Set<number>();
+    const parts = rawItems
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const part of parts) {
+      const rangeMatch = part.match(/^(\d+)\s*-\s*(\d+)$/);
+      if (rangeMatch) {
+        const start = Number.parseInt(rangeMatch[1], 10);
+        const end = Number.parseInt(rangeMatch[2], 10);
+        const low = Math.min(start, end);
+        const high = Math.max(start, end);
+        for (const idx of availableIndices) {
+          if (idx >= low && idx <= high) chosen.add(idx);
+        }
+      } else if (/^\d+$/.test(part)) {
+        const num = Number.parseInt(part, 10);
+        if (allowed.has(num)) chosen.add(num);
+      }
+    }
+    return availableIndices.filter((idx) => chosen.has(idx));
+  };
+
+  const formatPlaylistRangeIndices = (
+    indices: number[],
+    allIndices: number[],
+  ): string => {
+    const selectedSet = new Set(indices);
+    const ordered = allIndices.filter((idx) => selectedSet.has(idx));
+    if (ordered.length === 0) return '';
+
+    const ranges: string[] = [];
+    let start = ordered[0];
+    let prev = ordered[0];
+
+    for (let i = 1; i < ordered.length; i += 1) {
+      const curr = ordered[i];
+      if (curr === prev + 1) {
+        prev = curr;
+      } else {
+        ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+        start = curr;
+        prev = curr;
+      }
+    }
+    ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+    return ranges.join(',');
+  };
+
+  const buildInitialPlaylistSelection = (
+    itemsList: FetchedMediaItem[],
+    playlistPref: DownloadSettings['playlist'],
+  ): {
+    selection: Record<string, number[]>;
+    nextMode: DownloadSettings['playlist']['mode'] | null;
+  } => {
+    const selection: Record<string, number[]> = {};
+    let nextMode: DownloadSettings['playlist']['mode'] | null = null;
+
+    for (const item of itemsList) {
+      const entries = item.playlistEntries;
+      if (!entries || entries.length === 0) continue;
+      const allIndices = entries.map((e) => e.index);
+
+      if (playlistPref.mode === 'all') {
+        selection[item.sourceUrl] = allIndices;
+      } else if (playlistPref.mode === 'range') {
+        const parsed = parsePlaylistRangeIndices(playlistPref.items, allIndices);
+        selection[item.sourceUrl] = parsed.length > 0 ? parsed : allIndices;
+      } else if (isPurePlaylistLink(item.sourceUrl)) {
+        selection[item.sourceUrl] = allIndices;
+        if (itemsList.length === 1) {
+          nextMode = 'all';
+        }
+      } else {
+        const matched = entries.find((e) => e.id === item.id);
+        selection[item.sourceUrl] = [matched ? matched.index : entries[0].index];
+      }
+    }
+
+    return { selection, nextMode };
+  };
+
+  const handleTogglePlaylistEntry = (sourceUrl: string, entryIndex: number) => {
+    const targetItem = fetchedItems.find((i) => i.sourceUrl === sourceUrl);
+    const allIndices = targetItem?.playlistEntries?.map((e) => e.index) ?? [];
+    const current = selectedPlaylistEntries[sourceUrl] ?? [];
+    const exists = current.includes(entryIndex);
+    const nextSet = new Set(current);
+    if (exists) {
+      nextSet.delete(entryIndex);
+    } else {
+      nextSet.add(entryIndex);
+    }
+    const nextOrdered = allIndices.filter((idx) => nextSet.has(idx));
+
+    setSelectedPlaylistEntries((prev) => ({
+      ...prev,
+      [sourceUrl]: nextOrdered,
+    }));
+
+    if (fetchedItems.length === 1 || fetchedItems.filter((i) => (i.playlistEntries?.length ?? 0) > 0).length === 1) {
+      setDraftSettings((prev) => {
+        if (allIndices.length > 0 && nextOrdered.length === allIndices.length) {
+          return { ...prev, playlist: { ...prev.playlist, mode: 'all', items: '' } };
+        }
+        return {
+          ...prev,
+          playlist: {
+            ...prev.playlist,
+            mode: 'range',
+            items: formatPlaylistRangeIndices(nextOrdered, allIndices),
+          },
+        };
+      });
+    }
+  };
+
+  const handleSelectAllPlaylistEntries = (sourceUrl: string) => {
+    const targetItem = fetchedItems.find((i) => i.sourceUrl === sourceUrl);
+    const allIndices = targetItem?.playlistEntries?.map((e) => e.index) ?? [];
+    setSelectedPlaylistEntries((prev) => ({
+      ...prev,
+      [sourceUrl]: allIndices,
+    }));
+    if (fetchedItems.length === 1 || fetchedItems.filter((i) => (i.playlistEntries?.length ?? 0) > 0).length === 1) {
+      setDraftSettings((prev) => ({
+        ...prev,
+        playlist: { ...prev.playlist, mode: 'all', items: '' },
+      }));
+    }
+  };
+
+  const handleClearPlaylistEntries = (sourceUrl: string) => {
+    setSelectedPlaylistEntries((prev) => ({
+      ...prev,
+      [sourceUrl]: [],
+    }));
+    if (fetchedItems.length === 1 || fetchedItems.filter((i) => (i.playlistEntries?.length ?? 0) > 0).length === 1) {
+      setDraftSettings((prev) => ({
+        ...prev,
+        playlist: { ...prev.playlist, mode: 'range', items: '' },
+      }));
+    }
+  };
+
+  const handleUpdateDraftSettingsWithPlaylistSync = (
+    updater: (prev: DownloadSettings) => DownloadSettings,
+  ) => {
+    setDraftSettings((prev) => {
+      const next = updater(prev);
+      const playlistChanged =
+        next.playlist.mode !== prev.playlist.mode ||
+        next.playlist.items !== prev.playlist.items;
+
+      if (playlistChanged && fetchedItems.length > 0) {
+        setSelectedPlaylistEntries((prevSel) => {
+          const updatedSel = { ...prevSel };
+          for (const item of fetchedItems) {
+            const entries = item.playlistEntries;
+            if (!entries || entries.length === 0) continue;
+            const allIndices = entries.map((e) => e.index);
+
+            if (next.playlist.mode === 'all') {
+              updatedSel[item.sourceUrl] = allIndices;
+            } else if (next.playlist.mode === 'single') {
+              const matched = entries.find((e) => e.id === item.id);
+              updatedSel[item.sourceUrl] = [matched ? matched.index : entries[0].index];
+            } else if (next.playlist.mode === 'range') {
+              updatedSel[item.sourceUrl] = parsePlaylistRangeIndices(
+                next.playlist.items,
+                allIndices,
+              );
+            }
+          }
+          return updatedSel;
+        });
+      }
+
+      return next;
+    });
+  };
+
   const handleInspect = async () => {
     const links = batchMode
       ? parseBatchLinks(batchInput).validLinks.slice(0, 100)
@@ -950,9 +1164,20 @@ export default function App() {
       const targetUrl = links[0];
       try {
         const data = await inspectMediaUrl(targetUrl);
-        setFetchedItems([{ ...data, sourceUrl: targetUrl }]);
+        const list = [{ ...data, sourceUrl: targetUrl }];
+        setFetchedItems(list);
+        const init = buildInitialPlaylistSelection(list, draftSettings.playlist);
+        setSelectedPlaylistEntries(init.selection);
+        if (init.nextMode) {
+          const modeToSet = init.nextMode;
+          setDraftSettings((prev) => ({
+            ...prev,
+            playlist: { ...prev.playlist, mode: modeToSet, items: '' },
+          }));
+        }
       } catch (err) {
         setFetchedItems([]);
+        setSelectedPlaylistEntries({});
         setInspectError(
           err instanceof Error
             ? err.message
@@ -1012,6 +1237,8 @@ export default function App() {
     try {
       await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
       setFetchedItems(results);
+      const init = buildInitialPlaylistSelection(results, draftSettings.playlist);
+      setSelectedPlaylistEntries(init.selection);
     } finally {
       setInspecting(false);
       setInspectProgress(null);
@@ -1020,6 +1247,11 @@ export default function App() {
 
   const handleRemoveFetchedItem = (sourceUrl: string) => {
     setFetchedItems((prev) => prev.filter((item) => item.sourceUrl !== sourceUrl));
+    setSelectedPlaylistEntries((prev) => {
+      const next = { ...prev };
+      delete next[sourceUrl];
+      return next;
+    });
     if (batchMode) {
       const remaining = parseBatchLinks(batchInput).validLinks.filter(
         (link) => link !== sourceUrl,
@@ -1031,33 +1263,85 @@ export default function App() {
   };
 
   const handleStartDownload = async () => {
-    let items: Array<{
+    type EnqueueItem = {
       url: string;
       title?: string;
       author?: string;
       thumbnail?: string | null;
+    };
+    const expandedSingleItems: EnqueueItem[] = [];
+    const playlistRangeJobs: Array<{
+      item: EnqueueItem;
+      rangeItems: string;
     }> = [];
 
     if (fetchedItems.length > 0) {
-      items = fetchedItems.map((item) => ({
-        url: item.sourceUrl || item.webpageUrl,
-        title: item.title,
-        author: item.author,
-        thumbnail: item.thumbnail,
-      }));
+      for (const item of fetchedItems) {
+        const entries = item.playlistEntries;
+        if (entries && entries.length > 0) {
+          const selectedSet = new Set(selectedPlaylistEntries[item.sourceUrl] ?? []);
+          const chosenEntries = entries.filter((e) => selectedSet.has(e.index));
+          if (chosenEntries.length === 0) {
+            continue;
+          }
+          const orderedEntries = draftSettings.playlist.reverse
+            ? [...chosenEntries].reverse()
+            : chosenEntries;
+          const allHaveDistinctUrls = orderedEntries.every(
+            (e) => Boolean(e.webpageUrl) && e.webpageUrl !== item.sourceUrl,
+          );
+
+          if (allHaveDistinctUrls) {
+            for (const entry of orderedEntries) {
+              expandedSingleItems.push({
+                url: entry.webpageUrl,
+                title: entry.title,
+                author: entry.author,
+                thumbnail: entry.thumbnail,
+              });
+            }
+          } else {
+            playlistRangeJobs.push({
+              item: {
+                url: item.sourceUrl || item.webpageUrl,
+                title: item.title,
+                author: item.author,
+                thumbnail: item.thumbnail,
+              },
+              rangeItems: formatPlaylistRangeIndices(
+                chosenEntries.map((e) => e.index),
+                entries.map((e) => e.index),
+              ),
+            });
+          }
+        } else {
+          expandedSingleItems.push({
+            url: item.sourceUrl || item.webpageUrl,
+            title: item.title,
+            author: item.author,
+            thumbnail: item.thumbnail,
+          });
+        }
+      }
     } else if (batchMode) {
       const links = parseBatchLinks(batchInput).validLinks.slice(0, 100);
-      items = links.map((url) => ({ url }));
+      for (const url of links) expandedSingleItems.push({ url });
     } else {
       const single = isValidMediaLink(urlInput) ?? urlInput.trim();
-      if (single) items = [{ url: single }];
+      if (single) expandedSingleItems.push({ url: single });
     }
 
-    if (items.length === 0) {
+    const totalQueued = expandedSingleItems.length + playlistRangeJobs.length;
+    if (totalQueued === 0) {
+      const hasAnyPlaylist = fetchedItems.some(
+        (i) => (i.playlistEntries?.length ?? 0) > 0,
+      );
       showToast(
-        batchMode
-          ? 'Paste at least one valid http:// or https:// link.'
-          : 'Paste a valid media link first.',
+        hasAnyPlaylist
+          ? 'Select at least one video from the playlist first.'
+          : batchMode
+            ? 'Paste at least one valid http:// or https:// link.'
+            : 'Paste a valid media link first.',
         'error',
       );
       return;
@@ -1065,7 +1349,7 @@ export default function App() {
 
     setStartingDownload(true);
     try {
-      const effectiveSettings: DownloadSettings = {
+      const baseSettings: DownloadSettings = {
         ...draftSettings,
         network: {
           ...draftSettings.network,
@@ -1075,19 +1359,48 @@ export default function App() {
           proxyUrl: globalNetwork.proxyUrl,
         },
       };
-      await enqueueDownloads(items, effectiveSettings);
+
+      if (expandedSingleItems.length > 0) {
+        const hasExpandedFromPlaylist = fetchedItems.some(
+          (i) => (i.playlistEntries?.length ?? 0) > 0,
+        );
+        const singleSettings: DownloadSettings = hasExpandedFromPlaylist
+          ? {
+              ...baseSettings,
+              playlist: {
+                ...baseSettings.playlist,
+                mode: 'single',
+                items: '',
+              },
+            }
+          : baseSettings;
+        await enqueueDownloads(expandedSingleItems, singleSettings);
+      }
+
+      for (const pJob of playlistRangeJobs) {
+        await enqueueDownloads([pJob.item], {
+          ...baseSettings,
+          playlist: {
+            ...baseSettings.playlist,
+            mode: 'range',
+            items: pJob.rangeItems,
+          },
+        });
+      }
+
       if (batchMode) {
         setBatchInput('');
       } else {
         setUrlInput('');
       }
       setFetchedItems([]);
+      setSelectedPlaylistEntries({});
       setInspectError(null);
       setActiveSection('queue');
       showToast(
-        items.length === 1
+        totalQueued === 1
           ? 'Download started.'
-          : `Added ${items.length} downloads to Queue.`,
+          : `Added ${totalQueued} downloads to Queue.`,
       );
     } catch (err) {
       showToast(
@@ -1099,8 +1412,16 @@ export default function App() {
     }
   };
 
+  const isElectronDesktop = Boolean(window.mediaforgeDesktop?.isDesktop);
+
   return (
     <div className="flex min-h-screen flex-row bg-[#F5F5F7] text-[#1D1D1F] dark:bg-[#141416] dark:text-[#F5F5F7]">
+      {isElectronDesktop && (
+        <div
+          aria-hidden="true"
+          className="desktop-drag-region fixed inset-x-0 top-0 z-20 h-7"
+        />
+      )}
       <AppleSidebar
         activeSection={activeSection}
         onSelectSection={(sec) => {
@@ -1204,7 +1525,11 @@ export default function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[820px] flex-1 px-3 py-4 sm:px-6 sm:py-6">
+        <main
+          className={`mx-auto w-full max-w-[820px] flex-1 px-3 py-4 sm:px-6 ${
+            isElectronDesktop ? 'sm:pt-8 sm:pb-6' : 'sm:py-6'
+          }`}
+        >
           {showUpdatePrompt && engineStatus && (
             <div
               role="region"
@@ -1293,8 +1618,12 @@ export default function App() {
               draftSettings={draftSettings}
               onSelectPreset={handleSelectPresetById}
               onResetToPreset={handleResetDraftToPreset}
-              onUpdateDraftSettings={setDraftSettings}
+              onUpdateDraftSettings={handleUpdateDraftSettingsWithPlaylistSync}
               fetchedItems={fetchedItems}
+              selectedPlaylistEntries={selectedPlaylistEntries}
+              onTogglePlaylistEntry={handleTogglePlaylistEntry}
+              onSelectAllPlaylistEntries={handleSelectAllPlaylistEntries}
+              onClearPlaylistEntries={handleClearPlaylistEntries}
               onRemoveFetchedItem={handleRemoveFetchedItem}
               inspecting={inspecting}
               inspectProgress={inspectProgress}

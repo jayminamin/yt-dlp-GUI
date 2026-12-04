@@ -12,6 +12,7 @@ import {
   type MediaFormat,
   type MediaPreview,
   type MediaSubtitleOption,
+  type PlaylistEntryPreview,
   type SponsorBlockCategory,
 } from './shared/types.ts';
 import {
@@ -366,6 +367,55 @@ function normalizeInspectedJson(rawJson: Record<string, unknown>, fallbackUrl: s
         : null
     : null;
 
+  const playlistEntries: PlaylistEntryPreview[] = isPlaylist
+    ? entries.slice(0, 100).map((entry, idx) => {
+        const entryId = String(entry.id ?? `entry-${idx + 1}`);
+        const extractorLower = String(
+          entry.ie_key ?? rawJson.extractor_key ?? rawJson.extractor ?? '',
+        ).toLowerCase();
+        const rawEntryUrl =
+          typeof entry.webpage_url === 'string' && /^https?:\/\//i.test(entry.webpage_url)
+            ? entry.webpage_url
+            : typeof entry.url === 'string' && /^https?:\/\//i.test(entry.url)
+              ? entry.url
+              : extractorLower.includes('youtube') && /^[a-zA-Z0-9_-]{11}$/.test(entryId)
+                ? `https://www.youtube.com/watch?v=${entryId}`
+                : fallbackUrl;
+        const thumb =
+          extractThumbnailUrl(entry) ??
+          (extractorLower.includes('youtube') && /^[a-zA-Z0-9_-]{11}$/.test(entryId)
+            ? `https://i.ytimg.com/vi/${entryId}/mqdefault.jpg`
+            : extractThumbnailUrl(rawJson));
+
+        return {
+          index:
+            typeof entry.playlist_index === 'number' && entry.playlist_index > 0
+              ? entry.playlist_index
+              : idx + 1,
+          id: entryId,
+          title: String(entry.title ?? `Video ${idx + 1}`),
+          author: String(
+            entry.uploader ??
+              entry.channel ??
+              rawJson.uploader ??
+              rawJson.channel ??
+              'Creator',
+          ),
+          durationSeconds:
+            typeof entry.duration === 'number' ? Math.round(entry.duration) : null,
+          thumbnail: thumb ?? null,
+          webpageUrl: rawEntryUrl,
+        };
+      })
+    : [];
+
+  const rawExtractor = String(
+    rawJson.extractor_key ?? rawJson.extractor ?? 'Media',
+  ).trim();
+  const formattedExtractor = /^youtube(?:tab|:tab|playlist)?$/i.test(rawExtractor)
+    ? 'YouTube'
+    : rawExtractor || 'Media';
+
   return {
     id: String(rawJson.id ?? primary.id ?? 'media'),
     title: String(rawJson.title ?? primary.title ?? 'Untitled Media'),
@@ -381,9 +431,10 @@ function normalizeInspectedJson(rawJson: Record<string, unknown>, fallbackUrl: s
     thumbnail:
       extractThumbnailUrl(rawJson) ?? extractThumbnailUrl(primary) ?? null,
     webpageUrl: String(rawJson.webpage_url ?? fallbackUrl),
-    extractor: String(rawJson.extractor_key ?? rawJson.extractor ?? 'Media'),
+    extractor: formattedExtractor,
     isPlaylist,
     playlistCount,
+    ...(playlistEntries.length > 0 ? { playlistEntries } : {}),
     chapters,
     subtitles: subtitles.slice(0, 40),
     formats,
@@ -474,7 +525,7 @@ async function inspectUrlWithYtdlp(ytdlpBin: string, url: string): Promise<Media
         '--yes-playlist',
         '--flat-playlist',
         '--playlist-end',
-        '50',
+        '100',
         '--skip-download',
         '--',
         url,
@@ -489,6 +540,7 @@ async function inspectUrlWithYtdlp(ytdlpBin: string, url: string): Promise<Media
           ...preview,
           isPlaylist: true,
           playlistCount: playlistInfo.playlistCount ?? preview.playlistCount,
+          playlistEntries: playlistInfo.playlistEntries,
         };
       }
       return {
@@ -511,7 +563,7 @@ async function inspectUrlWithYtdlp(ytdlpBin: string, url: string): Promise<Media
       '--yes-playlist',
       '--flat-playlist',
       '--playlist-end',
-      '50',
+      '100',
       '--skip-download',
       '--',
       url,
