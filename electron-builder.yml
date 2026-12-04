@@ -2,6 +2,7 @@ appId: com.mediaforge.desktop
 productName: MediaForge
 copyright: Copyright © 2026 MediaForge
 npmRebuild: false
+publish: null
 directories:
   output: release
   buildResources: electron/resources
