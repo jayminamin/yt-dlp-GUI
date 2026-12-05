@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "One-click desktop media downloader powered by yt-dlp and ffmpeg with zero terminal setup.",
-  "author": "MediaForge",
+  "author": "jaymin",
   "main": "electron/main.cjs",
   "type": "module",
   "scripts": {

@@ -54,7 +54,7 @@ jobs:
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mediaforge-${{ matrix.platform }}
+          name: yt-dlp GUI by jaymin - ${{ matrix.platform }}
           path: |
             release/*.dmg
             release/*.zip

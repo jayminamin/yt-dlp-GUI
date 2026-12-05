@@ -79,7 +79,7 @@ export function AppleSidebar({
 
   // Fixed h-10 (40px), fixed px-[11px], fixed 18px icon so expanded <-> collapsed and active <-> inactive transitions cleanly with zero height shifts
   const navItemClass = (active: boolean) =>
-    `flex h-10 w-full shrink-0 items-center justify-between rounded-full px-[11px] text-left text-[13px] font-medium transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
+    `flex h-10 w-full shrink-0 items-center justify-between rounded-xl px-[11px] text-left text-[13px] font-medium transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
       active
         ? 'bg-[#007AFF] text-white shadow-[0_2px_8px_rgba(0,122,255,0.28)] dark:bg-[#0A84FF] dark:shadow-[0_2px_10px_rgba(10,132,255,0.32)]'
         : 'text-[#1D1D1F] hover:bg-black/[0.045] dark:text-[#F5F5F7] dark:hover:bg-white/[0.07]'
@@ -122,8 +122,11 @@ export function AppleSidebar({
               }`}
             >
               {!isCollapsed && (
-                <span className="pl-2 font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap truncate">
-                  yt-dlp GUI
+                <span className="inline-flex min-w-0 items-baseline gap-2 pl-2 font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap truncate">
+                  <span>yt-dlp GUI</span>
+                  <span className="text-[13px] font-medium text-[#8E8E93] dark:text-[#8E8E93]">
+                    by jaymin
+                  </span>
                 </span>
               )}
 
@@ -276,7 +279,7 @@ export function AppleSidebar({
                   <button
                     type="button"
                     onClick={() => onSelectPresetToEdit(null)}
-                    className={`flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-full px-2 text-left text-xs transition-colors whitespace-nowrap ${
+                    className={`flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-xl px-2 text-left text-xs transition-colors whitespace-nowrap ${
                       isPresetsActive && editingPresetId === null
                         ? 'bg-[#F5F5F7] font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
                         : 'font-medium text-[#6E6E73] hover:bg-black/[0.035] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F5F7]'
@@ -304,7 +307,7 @@ export function AppleSidebar({
                   return (
                     <div
                       key={preset.id}
-                      className={`group flex h-9 w-full shrink-0 items-center justify-between gap-1 rounded-full px-2 text-xs transition-colors ${
+                      className={`group flex h-9 w-full shrink-0 items-center justify-between gap-1 rounded-xl px-2 text-xs transition-colors ${
                         isEditingThis
                           ? 'bg-[#F5F5F7] font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
                           : 'font-medium text-[#6E6E73] hover:bg-black/[0.035] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F5F7]'

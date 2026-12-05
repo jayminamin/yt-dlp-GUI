@@ -125,7 +125,7 @@ function createWindow(port) {
     minWidth: 1024,
     minHeight: 700,
     backgroundColor: '#141416',
-    title: 'MediaForge',
+    title: 'yt-dlp GUI by jaymin',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
@@ -217,7 +217,7 @@ app.whenReady().then(async () => {
     await startLocalBackend();
     createWindow(serverPort);
   } catch (err) {
-    dialog.showErrorBox('MediaForge Startup Error', err.message || String(err));
+    dialog.showErrorBox('yt-dlp GUI Startup Error', err.message || String(err));
     app.quit();
   }
 });

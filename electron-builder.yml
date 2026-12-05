@@ -1,6 +1,6 @@
-appId: com.mediaforge.desktop
-productName: MediaForge
-copyright: Copyright © 2026 MediaForge
+appId: com.jaymin.ytdlpgui
+productName: yt-dlp GUI by jaymin
+copyright: Copyright © 2026 jaymin
 npmRebuild: false
 publish: null
 directories:
@@ -27,6 +27,7 @@ extraResources:
 mac:
   category: public.app-category.utilities
   icon: electron/resources/icon.png
+  artifactName: "yt-dlp GUI by jaymin-${arch}.${ext}"
   target:
     - target: dmg
       arch:
@@ -37,9 +38,10 @@ mac:
         - arm64
         - x64
 dmg:
-  title: MediaForge
+  title: "yt-dlp GUI by jaymin"
 win:
   icon: electron/resources/icon.png
+  executableName: yt-dlp GUI by jaymin
   target:
     - target: nsis
       arch:
@@ -48,15 +50,19 @@ win:
       arch:
         - x64
 nsis:
+  artifactName: "yt-dlp GUI by jaymin Setup.${ext}"
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+portable:
+  artifactName: "yt-dlp GUI by jaymin.${ext}"
 linux:
   icon: electron/resources/icon.png
   category: AudioVideo
-  maintainer: MediaForge
+  maintainer: jaymin
+  artifactName: "yt-dlp GUI by jaymin.${ext}"
   target:
     - target: AppImage
       arch:
