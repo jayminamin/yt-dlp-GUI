@@ -347,8 +347,8 @@ export function AppleSelect({
       const spaceAbove = rect.top;
       const flipUp = spaceBelow < 220 && spaceAbove > spaceBelow;
       const menuWidth = Math.min(
-        Math.max(rect.width, 176),
-        Math.max(140, window.innerWidth - 24),
+        rect.width,
+        Math.max(80, window.innerWidth - 24),
       );
       const maxLeft = window.innerWidth - menuWidth - 12;
       const left = Math.max(12, Math.min(rect.left, maxLeft));
@@ -493,7 +493,7 @@ export function AppleSelect({
               position: 'fixed',
               top: coords.top,
               left: coords.left,
-              minWidth: coords.width,
+              width: coords.width,
               maxWidth: 'calc(100vw - 24px)',
               transform: coords.flipUp ? 'translateY(-100%)' : undefined,
             }}
