@@ -11,7 +11,6 @@ import {
   Trash2,
   X,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { DownloadJob } from '../../shared/types';
@@ -63,7 +62,6 @@ export function AppleQueueView({
 
   const stats = useMemo(() => {
     let liveBytesPerSec = 0;
-    let peakBytesPerSec = 0;
     let activeCount = 0;
     let completedCount = 0;
     let failedCount = 0;
@@ -79,9 +77,6 @@ export function AppleQueueView({
       if (job.status === 'downloading' && job.speedBytesPerSec > 0) {
         liveBytesPerSec += job.speedBytesPerSec;
       }
-      if (job.peakSpeedBytesPerSec > peakBytesPerSec) {
-        peakBytesPerSec = job.peakSpeedBytesPerSec;
-      }
       if (job.status === 'completed') {
         completedCount += 1;
       }
@@ -92,7 +87,6 @@ export function AppleQueueView({
 
     return {
       liveSpeedLabel: formatSpeed(liveBytesPerSec),
-      peakSpeedLabel: peakBytesPerSec > 0 ? formatSpeed(peakBytesPerSec) : '—',
       activeCount,
       completedCount,
       failedCount,
@@ -142,42 +136,10 @@ export function AppleQueueView({
   const hasFinished = stats.completedCount + stats.failedCount > 0;
   const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
-  const filterTabs: Array<{
-    id: QueueFilter;
-    label: string;
-    count: number;
-    description: string;
-  }> = [
-    {
-      id: 'all',
-      label: 'All',
-      count: jobs.length,
-      description: 'Show every download in the queue',
-    },
-    {
-      id: 'active',
-      label: 'Active',
-      count: stats.activeCount,
-      description: 'Show queued, downloading, and merging items',
-    },
-    {
-      id: 'completed',
-      label: 'Completed',
-      count: stats.completedCount,
-      description: 'Show finished downloads ready to open or save',
-    },
-    {
-      id: 'failed',
-      label: 'Failed',
-      count: stats.failedCount,
-      description: 'Show failed or canceled downloads you can retry',
-    },
-  ];
-
   return (
     <div className="space-y-5">
       {/* Live Speed & Queue Summary Cards */}
-      <div className="grid grid-cols-2 divide-x divide-y divide-black/[0.06] rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:grid-cols-4 sm:divide-y-0 dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="grid grid-cols-3 divide-x divide-black/[0.06] rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-[#1E1E22]">
         <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
           <div className="flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
@@ -192,23 +154,6 @@ export function AppleQueueView({
           </div>
           <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#007AFF] sm:mt-1 sm:text-base dark:text-[#0A84FF]">
             {stats.liveSpeedLabel}
-          </p>
-        </div>
-
-        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
-          <div className="flex items-center gap-1.5">
-            <Zap className="h-3.5 w-3.5 text-[#AF52DE]" />
-            <HoverHelpText
-              side="bottom"
-              description="Highest download throughput reached during this session"
-            >
-              <p className="text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
-                Peak Speed
-              </p>
-            </HoverHelpText>
-          </div>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#1D1D1F] sm:mt-1 sm:text-base dark:text-[#F5F5F7]">
-            {stats.peakSpeedLabel}
           </p>
         </div>
 
@@ -248,133 +193,102 @@ export function AppleQueueView({
         </div>
       </div>
 
-      {/* Filter Tabs, Search & Sort Toolbar */}
+      {/* Filter Dropdown, Search, Sort & Bulk Toolbar */}
       <div className="rounded-2xl border border-black/[0.07] bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-3 dark:border-white/[0.08] dark:bg-[#1E1E22]">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-          {/* Segmented Filter Tabs with Counts */}
-          <div className="grid grid-cols-4 items-center gap-1 rounded-xl bg-black/[0.05] p-1 sm:inline-flex dark:bg-white/[0.06]">
-            {filterTabs.map((tab) => {
-              const isSelected = filter === tab.id;
-              return (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+            <AppleSelect
+              ariaLabel="Filter downloads"
+              value={filter}
+              onChange={(val) => setFilter(val as QueueFilter)}
+              description="Filter queue items by status"
+              options={[
+                { value: 'all', label: `All (${jobs.length})` },
+                { value: 'active', label: `Active (${stats.activeCount})` },
+                { value: 'completed', label: `Completed (${stats.completedCount})` },
+                { value: 'failed', label: `Failed (${stats.failedCount})` },
+              ]}
+              className="w-[140px] shrink-0"
+            />
+
+            <HoverHelpText
+              description="Filter queue items by title, creator, or format"
+              className="min-w-[140px] flex-1"
+            >
+              <div className="flex h-8 w-full items-center rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search queue..."
+                  aria-label="Search queue"
+                  className="h-full min-w-0 flex-1 bg-transparent px-2 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none dark:text-[#F5F5F7]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </HoverHelpText>
+
+            <AppleSelect
+              ariaLabel="Sort downloads"
+              value={sortBy}
+              onChange={(val) => setSortBy(val as QueueSort)}
+              description="Sort the download list"
+              align="right"
+              options={[
+                { value: 'newest', label: 'Newest First' },
+                { value: 'oldest', label: 'Oldest First' },
+                { value: 'title', label: 'Title (A–Z)' },
+                { value: 'progress', label: 'Progress' },
+              ]}
+              className="w-[134px] shrink-0"
+            />
+          </div>
+
+          {((stats.failedCount > 0 && onRetryFailed) || hasFinished) && (
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              {stats.failedCount > 0 && onRetryFailed && (
                 <HoverHelpText
-                  key={tab.id}
-                  description={tab.description}
-                  className="min-w-0"
+                  align="right"
+                  description="Re-queue all failed or canceled downloads"
                 >
                   <button
                     type="button"
-                    onClick={() => setFilter(tab.id)}
-                    className={`inline-flex w-full items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-all whitespace-nowrap sm:w-auto sm:gap-1.5 sm:px-2.5 sm:text-xs ${
-                      isSelected
-                        ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
-                        : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7]'
-                    }`}
+                    onClick={onRetryFailed}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
                   >
-                    {tab.id === 'completed' ? (
-                      <>
-                        <span className="sm:hidden">Done</span>
-                        <span className="hidden sm:inline">{tab.label}</span>
-                      </>
-                    ) : (
-                      <span>{tab.label}</span>
-                    )}
-                    <span
-                      className={`inline-flex min-w-[16px] items-center justify-center rounded-md px-1 py-0.2 text-[10px] font-semibold tabular-nums sm:min-w-[18px] ${
-                        isSelected
-                          ? 'bg-[#007AFF]/12 text-[#007AFF] dark:bg-[#0A84FF]/22 dark:text-[#66B2FF]'
-                          : 'bg-black/[0.06] text-[#6E6E73] dark:bg-white/[0.08] dark:text-[#98989D]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Retry Failed</span>
                   </button>
                 </HoverHelpText>
-              );
-            })}
-          </div>
+              )}
 
-          {/* Search, Sort & Bulk Controls */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <HoverHelpText
-                description="Filter queue items by title, creator, or format"
-                className="min-w-0 flex-1 sm:w-44 sm:flex-initial"
-              >
-                <div className="flex h-8 w-full items-center rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search queue..."
-                    aria-label="Search queue"
-                    className="h-full min-w-0 flex-1 bg-transparent px-2 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none dark:text-[#F5F5F7]"
-                  />
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      aria-label="Clear search"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              </HoverHelpText>
-
-              <AppleSelect
-                ariaLabel="Sort downloads"
-                value={sortBy}
-                onChange={(val) => setSortBy(val as QueueSort)}
-                description="Sort the download list"
-                align="right"
-                options={[
-                  { value: 'newest', label: 'Newest First' },
-                  { value: 'oldest', label: 'Oldest First' },
-                  { value: 'title', label: 'Title (A–Z)' },
-                  { value: 'progress', label: 'Progress' },
-                ]}
-                className="w-36 shrink-0 sm:w-36"
-              />
+              {hasFinished && (
+                <HoverHelpText
+                  align="right"
+                  description="Remove all completed, failed, and canceled items from this list"
+                >
+                  <button
+                    type="button"
+                    onClick={onClearFinished}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Clear Done</span>
+                  </button>
+                </HoverHelpText>
+              )}
             </div>
-
-            {((stats.failedCount > 0 && onRetryFailed) || hasFinished) && (
-              <div className="flex items-center justify-end gap-2 shrink-0">
-                {stats.failedCount > 0 && onRetryFailed && (
-                  <HoverHelpText
-                    align="right"
-                    description="Re-queue all failed or canceled downloads"
-                  >
-                    <button
-                      type="button"
-                      onClick={onRetryFailed}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      <span>Retry Failed</span>
-                    </button>
-                  </HoverHelpText>
-                )}
-
-                {hasFinished && (
-                  <HoverHelpText
-                    align="right"
-                    description="Remove all completed, failed, and canceled items from this list"
-                  >
-                    <button
-                      type="button"
-                      onClick={onClearFinished}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Clear Done</span>
-                    </button>
-                  </HoverHelpText>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
@@ -544,9 +458,6 @@ export function AppleQueueView({
                             {job.fileSize && job.fileSize !== '—'
                               ? job.fileSize
                               : 'Saved'}
-                            {job.peakSpeedBytesPerSec > 0
-                              ? ` · Peak ${formatSpeed(job.peakSpeedBytesPerSec)}`
-                              : ''}
                           </span>
                         )}
                       </div>

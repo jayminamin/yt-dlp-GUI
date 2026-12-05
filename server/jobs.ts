@@ -111,10 +111,46 @@ function processQueue(): void {
   }
 }
 
+function parseSpeedStringToBytes(raw: string): number {
+  const match = raw.trim().match(/^([\d.]+)\s*(B|KiB|KB|MiB|MB|GiB|GB)\/s$/i);
+  if (!match) return 0;
+  const val = Number.parseFloat(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  const unit = match[2].toUpperCase();
+  const mult =
+    unit === 'GIB'
+      ? 1024 ** 3
+      : unit === 'GB'
+        ? 1000 ** 3
+        : unit === 'MIB'
+          ? 1024 ** 2
+          : unit === 'MB'
+            ? 1000 ** 2
+            : unit === 'KIB'
+              ? 1024
+              : unit === 'KB'
+                ? 1000
+                : 1;
+  return val * mult;
+}
+
+function isValidField(val: string | undefined): val is string {
+  if (!val) return false;
+  const trimmed = val.trim();
+  return (
+    trimmed.length > 0 &&
+    trimmed !== 'NA' &&
+    trimmed !== 'N/A' &&
+    trimmed !== 'None' &&
+    trimmed !== 'Unknown' &&
+    !trimmed.startsWith('Unknown ')
+  );
+}
+
 async function runJob(jobEntry: InternalJob): Promise<void> {
   const [ytdlpBin, ffmpegBin] = await Promise.all([
     ensureYtdlpBinary(),
-    ensureFfmpegBinary(),
+    findFfmpegFallbackSafe(),
   ]);
 
   if (jobEntry.data.status === 'canceled') {
@@ -140,14 +176,30 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     ffmpegBin,
   );
 
-  const child = spawn(ytdlpBin, args, { shell: false, windowsHide: true });
+  const child = spawn(ytdlpBin, args, {
+    shell: false,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      PYTHONUNBUFFERED: '1',
+    },
+  });
   jobEntry.process = child;
 
   let stderrBuffer = '';
   let printedFilePath = '';
+  let lastProgressBroadcastAt = 0;
 
-  const handleLine = (line: string) => {
-    const trimmed = line.trim();
+  const emitProgressBroadcast = (force = false) => {
+    const now = Date.now();
+    if (force || now - lastProgressBroadcastAt >= 120) {
+      lastProgressBroadcastAt = now;
+      broadcastJobs();
+    }
+  };
+
+  const handleLine = (line: string, fromStderr: boolean) => {
+    const trimmed = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
     if (!trimmed) return;
 
     if (trimmed.startsWith('MF_PROG|')) {
@@ -156,32 +208,90 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       const speedStr = (parts[2] ?? '').trim();
       const etaStr = (parts[3] ?? '').trim();
       const sizeStr = (parts[4] ?? '').trim();
-      const phaseStr = (parts[5] ?? '').trim();
+      const phaseStr = (parts[5] ?? '').trim().toLowerCase();
       const rawSpeedNum = Number.parseFloat((parts[6] ?? '').trim());
       const downloadedStr = (parts[7] ?? '').trim();
+      const downloadedBytes = Number.parseFloat((parts[8] ?? '').trim());
+      const totalBytes = Number.parseFloat((parts[9] ?? '').trim());
+      const totalEstBytes = Number.parseFloat((parts[10] ?? '').trim());
+      const fragIdx = Number.parseFloat((parts[11] ?? '').trim());
+      const fragCount = Number.parseFloat((parts[12] ?? '').trim());
 
-      const parsedPct = Number.parseFloat(percentStr);
+      const prevStatus = jobEntry.data.status;
+
+      let parsedPct = Number.parseFloat(percentStr);
+      if (Number.isNaN(parsedPct)) {
+        const denom =
+          Number.isFinite(totalBytes) && totalBytes > 0
+            ? totalBytes
+            : Number.isFinite(totalEstBytes) && totalEstBytes > 0
+              ? totalEstBytes
+              : 0;
+        if (Number.isFinite(downloadedBytes) && downloadedBytes > 0 && denom > 0) {
+          parsedPct = (downloadedBytes / denom) * 100;
+        } else if (
+          Number.isFinite(fragIdx) &&
+          Number.isFinite(fragCount) &&
+          fragCount > 0 &&
+          fragIdx >= 0
+        ) {
+          parsedPct = (fragIdx / fragCount) * 100;
+        }
+      }
+
       if (!Number.isNaN(parsedPct)) {
         jobEntry.data.progress = Math.max(0, Math.min(100, parsedPct));
       }
-      if (speedStr && speedStr !== 'NA') jobEntry.data.speed = speedStr;
-      if (Number.isFinite(rawSpeedNum) && rawSpeedNum > 0) {
-        jobEntry.data.speedBytesPerSec = rawSpeedNum;
-        if (rawSpeedNum > jobEntry.data.peakSpeedBytesPerSec) {
-          jobEntry.data.peakSpeedBytesPerSec = rawSpeedNum;
+
+      const resolvedSpeedBytes =
+        Number.isFinite(rawSpeedNum) && rawSpeedNum > 0
+          ? rawSpeedNum
+          : isValidField(speedStr)
+            ? parseSpeedStringToBytes(speedStr)
+            : 0;
+
+      if (resolvedSpeedBytes > 0) {
+        jobEntry.data.speedBytesPerSec = resolvedSpeedBytes;
+        if (resolvedSpeedBytes > jobEntry.data.peakSpeedBytesPerSec) {
+          jobEntry.data.peakSpeedBytesPerSec = resolvedSpeedBytes;
         }
       }
-      if (downloadedStr && downloadedStr !== 'NA') {
-        jobEntry.data.downloadedSize = downloadedStr;
+
+      if (isValidField(speedStr)) {
+        jobEntry.data.speed = speedStr;
+      } else if (resolvedSpeedBytes > 0) {
+        jobEntry.data.speed = `${formatBytes(resolvedSpeedBytes)}/s`;
       }
-      if (etaStr && etaStr !== 'NA') jobEntry.data.eta = etaStr;
-      if (sizeStr && sizeStr !== 'NA') jobEntry.data.fileSize = sizeStr;
+
+      if (isValidField(downloadedStr)) {
+        jobEntry.data.downloadedSize = downloadedStr;
+      } else if (Number.isFinite(downloadedBytes) && downloadedBytes > 0) {
+        jobEntry.data.downloadedSize = formatBytes(downloadedBytes);
+      }
+
+      if (isValidField(etaStr)) {
+        jobEntry.data.eta = etaStr;
+      }
+
+      if (isValidField(sizeStr)) {
+        jobEntry.data.fileSize = sizeStr;
+      } else if (Number.isFinite(totalBytes) && totalBytes > 0) {
+        jobEntry.data.fileSize = formatBytes(totalBytes);
+      } else if (Number.isFinite(totalEstBytes) && totalEstBytes > 0) {
+        jobEntry.data.fileSize = formatBytes(totalEstBytes);
+      }
+
       if (phaseStr === 'finished') {
         jobEntry.data.status = 'merging';
         jobEntry.data.progress = 99;
+        jobEntry.data.speed = '';
         jobEntry.data.speedBytesPerSec = 0;
+        jobEntry.data.eta = '';
+      } else if (phaseStr === 'downloading' || !phaseStr || phaseStr === 'na') {
+        jobEntry.data.status = 'downloading';
       }
-      broadcastJobs();
+
+      emitProgressBroadcast(prevStatus !== jobEntry.data.status);
       return;
     }
 
@@ -190,36 +300,77 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       return;
     }
 
+    // Fallback parser for standard yt-dlp progress lines
+    const stdProg = trimmed.match(
+      /^\[download\]\s+([\d.]+)%\s+of\s+~?\s*([^\s]+)(?:\s+at\s+([^\s]+))?(?:\s+ETA\s+([^\s]+))?/i,
+    );
+    if (stdProg) {
+      const prevStatus = jobEntry.data.status;
+      jobEntry.data.status = 'downloading';
+      const pct = Number.parseFloat(stdProg[1]);
+      if (!Number.isNaN(pct)) {
+        jobEntry.data.progress = Math.max(0, Math.min(100, pct));
+      }
+      if (isValidField(stdProg[2])) jobEntry.data.fileSize = stdProg[2];
+      if (isValidField(stdProg[3])) {
+        jobEntry.data.speed = stdProg[3];
+        const parsedSpeed = parseSpeedStringToBytes(stdProg[3]);
+        if (parsedSpeed > 0) {
+          jobEntry.data.speedBytesPerSec = parsedSpeed;
+        }
+      }
+      if (isValidField(stdProg[4])) jobEntry.data.eta = stdProg[4];
+      emitProgressBroadcast(prevStatus !== 'downloading');
+      return;
+    }
+
     if (
       trimmed.includes('[Merger]') ||
       trimmed.includes('[ExtractAudio]') ||
       trimmed.includes('[EmbedThumbnail]') ||
+      trimmed.includes('[VideoRemuxer]') ||
+      trimmed.includes('[Metadata]') ||
+      trimmed.includes('[Fixup') ||
       trimmed.includes('[SponsorBlock]')
     ) {
       jobEntry.data.status = 'merging';
-      broadcastJobs();
+      jobEntry.data.speed = '';
+      jobEntry.data.speedBytesPerSec = 0;
+      jobEntry.data.eta = '';
+      emitProgressBroadcast(true);
+      return;
+    }
+
+    if (fromStderr) {
+      stderrBuffer += `${trimmed}\n`;
+      if (stderrBuffer.length > 8192) {
+        stderrBuffer = stderrBuffer.slice(-8192);
+      }
     }
   };
 
   let stdoutRem = '';
   child.stdout.on('data', (chunk: Buffer) => {
     const combined = stdoutRem + chunk.toString('utf8');
-    const lines = combined.split(/\r?\n/);
+    const lines = combined.split(/\r?\n|\r/);
     stdoutRem = lines.pop() ?? '';
-    for (const line of lines) handleLine(line);
+    for (const line of lines) handleLine(line, false);
   });
 
+  let stderrRem = '';
   child.stderr.on('data', (chunk: Buffer) => {
-    stderrBuffer += chunk.toString('utf8');
-    if (stderrBuffer.length > 8192) {
-      stderrBuffer = stderrBuffer.slice(-8192);
-    }
+    const combined = stderrRem + chunk.toString('utf8');
+    const lines = combined.split(/\r?\n|\r/);
+    stderrRem = lines.pop() ?? '';
+    for (const line of lines) handleLine(line, true);
   });
 
   child.on('error', (err) => {
     jobEntry.process = null;
     if (jobEntry.data.status !== 'canceled') {
       jobEntry.data.status = 'failed';
+      jobEntry.data.speed = '';
+      jobEntry.data.speedBytesPerSec = 0;
       jobEntry.data.errorMessage = err.message || 'Unable to start download process.';
       broadcastJobs();
     }
@@ -227,7 +378,8 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
   });
 
   child.on('close', (code) => {
-    if (stdoutRem) handleLine(stdoutRem);
+    if (stdoutRem) handleLine(stdoutRem, false);
+    if (stderrRem) handleLine(stderrRem, true);
     jobEntry.process = null;
 
     if (jobEntry.data.status === 'canceled') {
@@ -262,13 +414,23 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       jobEntry.data.completedAt = Date.now();
     } else {
       jobEntry.data.status = 'failed';
+      jobEntry.data.speed = '';
       jobEntry.data.speedBytesPerSec = 0;
+      jobEntry.data.eta = '';
       jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer);
     }
 
     broadcastJobs();
     void processQueue();
   });
+}
+
+async function findFfmpegFallbackSafe(): Promise<string | null> {
+  try {
+    return await ensureFfmpegBinary();
+  } catch {
+    return null;
+  }
 }
 
 function formatBytes(bytes: number): string {

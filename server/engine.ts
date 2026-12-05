@@ -769,8 +769,10 @@ export function buildYtdlpArgs(
   const args: string[] = [
     '--no-warnings',
     '--newline',
+    '--progress',
+    '--no-simulate',
     '--progress-template',
-    'download:MF_PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress._total_bytes_estimate_str)s|%(progress.status)s|%(progress.speed)s|%(progress._downloaded_bytes_str)s',
+    'download:MF_PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress._total_bytes_estimate_str)s|%(progress.status)s|%(progress.speed)s|%(progress._downloaded_bytes_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.fragment_index)s|%(progress.fragment_count)s',
     '--print',
     'after_move:MF_FILE|%(filepath)s',
   ];
