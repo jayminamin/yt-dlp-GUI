@@ -176,12 +176,16 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     ffmpegBin,
   );
 
+  const jobStartedAt = Date.now();
+
   const child = spawn(ytdlpBin, args, {
     shell: false,
     windowsHide: true,
     env: {
       ...process.env,
       PYTHONUNBUFFERED: '1',
+      PYTHONUTF8: '1',
+      PYTHONIOENCODING: 'utf-8',
     },
   });
   jobEntry.process = child;
@@ -391,11 +395,48 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     if (code === 0) {
       let finalFile = printedFilePath;
       if (!finalFile || !fs.existsSync(finalFile)) {
-        const files = fs.existsSync(jobEntry.jobDir)
-          ? fs.readdirSync(jobEntry.jobDir).filter((f) => !f.endsWith('.part') && !f.endsWith('.ytdl'))
+        const ignoredExts = new Set([
+          '.part',
+          '.ytdl',
+          '.tmp',
+          '.temp',
+          '.jpg',
+          '.jpeg',
+          '.png',
+          '.webp',
+          '.srt',
+          '.vtt',
+          '.ass',
+          '.description',
+          '.json',
+        ]);
+        const candidates = fs.existsSync(jobEntry.jobDir)
+          ? fs
+              .readdirSync(jobEntry.jobDir)
+              .filter((f) => {
+                const ext = path.extname(f).toLowerCase();
+                return !ignoredExts.has(ext);
+              })
+              .map((f) => {
+                const full = path.join(jobEntry.jobDir, f);
+                try {
+                  const st = fs.statSync(full);
+                  return st.isFile() ? { full, stat: st } : null;
+                } catch {
+                  return null;
+                }
+              })
+              .filter((item): item is { full: string; stat: fs.Stats } =>
+                Boolean(item && item.stat.mtimeMs >= jobStartedAt - 5000),
+              )
+              .sort((a, b) => {
+                const timeDiff = b.stat.mtimeMs - a.stat.mtimeMs;
+                if (Math.abs(timeDiff) > 2000) return timeDiff;
+                return b.stat.size - a.stat.size;
+              })
           : [];
-        if (files.length > 0) {
-          finalFile = path.join(jobEntry.jobDir, files[0]);
+        if (candidates.length > 0) {
+          finalFile = candidates[0].full;
         }
       }
 

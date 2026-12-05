@@ -107,7 +107,7 @@ export function AppleSidebar({
             : `hidden sm:sticky sm:top-3 sm:z-30 sm:my-3 sm:ml-3 sm:flex sm:h-[calc(100vh-1.5rem)] ${
                 isCollapsed ? 'sm:w-[72px] sm:p-4' : 'sm:w-[280px] sm:p-4'
               }`
-        } shrink-0 flex-col justify-between overflow-y-auto rounded-lg border border-black/[0.07] bg-white/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.05)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1C1C20]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.45)] ${
+        } shrink-0 flex-col justify-between overflow-y-auto rounded-2xl border border-black/[0.07] bg-white/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.05)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1C1C20]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.45)] ${
           typeof window !== 'undefined' && window.mediaforgeDesktop?.platform === 'darwin'
             ? 'sm:pt-9'
             : ''

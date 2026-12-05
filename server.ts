@@ -447,7 +447,15 @@ function runYtdlpJson(
   timeoutMs = 35000,
 ): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const child = spawn(ytdlpBin, args, { shell: false, windowsHide: true });
+    const child = spawn(ytdlpBin, args, {
+      shell: false,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        PYTHONUTF8: '1',
+        PYTHONIOENCODING: 'utf-8',
+      },
+    });
     let stdout = '';
     let stderr = '';
 
