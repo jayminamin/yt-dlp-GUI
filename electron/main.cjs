@@ -124,7 +124,7 @@ function createWindow(port) {
     height: 860,
     minWidth: 1024,
     minHeight: 700,
-    backgroundColor: '#141416',
+    backgroundColor: '#0E0E11',
     title: 'yt-dlp GUI by jaymin',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
@@ -132,9 +132,9 @@ function createWindow(port) {
     ...(!isMac
       ? {
           titleBarOverlay: {
-            color: '#141416',
+            color: '#0E0E11',
             symbolColor: '#98989D',
-            height: 36,
+            height: 30,
           },
         }
       : {}),
@@ -172,7 +172,15 @@ ipcMain.handle('mediaforge:select-folder', async () => {
 
 ipcMain.handle('mediaforge:show-in-folder', async (_event, filePath) => {
   if (typeof filePath === 'string' && filePath.length > 0) {
-    shell.showItemInFolder(path.resolve(filePath));
+    const resolved = path.resolve(filePath);
+    if (fs.existsSync(resolved)) {
+      shell.showItemInFolder(resolved);
+    } else {
+      const parentDir = path.dirname(resolved);
+      if (fs.existsSync(parentDir)) {
+        await shell.openPath(parentDir);
+      }
+    }
   }
 });
 
@@ -194,12 +202,12 @@ ipcMain.handle('mediaforge:open-folder', async (_event, folderPath) => {
 ipcMain.handle('mediaforge:set-titlebar-theme', (_event, isDark) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const dark = Boolean(isDark);
-  mainWindow.setBackgroundColor(dark ? '#141416' : '#F5F5F7');
+  mainWindow.setBackgroundColor(dark ? '#0E0E11' : '#EAECEF');
   if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
     mainWindow.setTitleBarOverlay({
-      color: dark ? '#141416' : '#F5F5F7',
+      color: dark ? '#0E0E11' : '#EAECEF',
       symbolColor: dark ? '#98989D' : '#1D1D1F',
-      height: 36,
+      height: 30,
     });
   }
 });

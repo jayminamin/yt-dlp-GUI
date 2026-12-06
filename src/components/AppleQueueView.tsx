@@ -19,6 +19,7 @@ import { AppleSelect, GroupedCard, HoverHelpText } from './AppleControls';
 
 interface AppleQueueViewProps {
   jobs: DownloadJob[];
+  isOffline?: boolean;
   onCancelJob: (id: string) => void;
   onRetryJob: (id: string) => void;
   onRetryFailed?: () => void;
@@ -48,6 +49,7 @@ function formatRelativeTime(timestampMs: number): string {
 
 export function AppleQueueView({
   jobs,
+  isOffline = false,
   onCancelJob,
   onRetryJob,
   onRetryFailed,
@@ -139,7 +141,7 @@ export function AppleQueueView({
   return (
     <div className="space-y-5">
       {/* Live Speed & Queue Summary Cards */}
-      <div className="grid grid-cols-3 divide-x divide-black/[0.06] rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="grid grid-cols-3 divide-x divide-black/[0.07] rounded-2xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:divide-white/[0.08] dark:border-white/[0.11] dark:bg-[#212128]">
         <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
           <div className="flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
@@ -194,7 +196,7 @@ export function AppleQueueView({
       </div>
 
       {/* Filter Dropdown, Search, Sort & Bulk Toolbar */}
-      <div className="rounded-2xl border border-black/[0.07] bg-white p-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] sm:p-3 dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="rounded-2xl border border-black/[0.09] bg-white p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-3 dark:border-white/[0.11] dark:bg-[#212128]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
             <AppleSelect
@@ -215,7 +217,7 @@ export function AppleQueueView({
               description="Filter queue items by title, creator, or format"
               className="min-w-[140px] flex-1"
             >
-              <div className="flex h-8 w-full items-center rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+              <div className="flex h-8 w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.11] dark:bg-[#131318] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181F]">
                 <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
                 <input
                   type="text"
@@ -259,12 +261,17 @@ export function AppleQueueView({
               {stats.failedCount > 0 && onRetryFailed && (
                 <HoverHelpText
                   align="right"
-                  description="Re-queue all failed or canceled downloads"
+                  description={
+                    isOffline
+                      ? "You're offline. Reconnect to retry downloads."
+                      : 'Re-queue all failed or canceled downloads'
+                  }
                 >
                   <button
                     type="button"
+                    disabled={isOffline}
                     onClick={onRetryFailed}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     <span>Retry Failed</span>
@@ -280,7 +287,7 @@ export function AppleQueueView({
                   <button
                     type="button"
                     onClick={onClearFinished}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.09] bg-[#F5F5F7] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     <span>Clear Done</span>
@@ -294,7 +301,7 @@ export function AppleQueueView({
 
       {/* Queue List or Empty State */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-black/[0.12] bg-white/75 px-6 py-14 text-center dark:border-white/[0.12] dark:bg-[#1E1E22]/75">
+        <div className="rounded-2xl border border-dashed border-black/[0.14] bg-white/85 px-6 py-14 text-center dark:border-white/[0.14] dark:bg-[#212128]/85">
           <Download className="mx-auto h-8 w-8 text-[#8E8E93]" />
           <p className="mt-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
             {jobs.length === 0 ? 'Queue is empty' : 'No matching downloads'}
@@ -323,7 +330,7 @@ export function AppleQueueView({
                     setFilter('all');
                     setSearchQuery('');
                   }}
-                  className="mt-4 inline-flex h-9 items-center rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-4 text-xs font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]"
+                  className="mt-4 inline-flex h-9 items-center rounded-xl border border-black/[0.11] bg-[#F2F3F6] px-4 text-xs font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742]"
                 >
                   Reset Filters
                 </button>
@@ -377,7 +384,7 @@ export function AppleQueueView({
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3.5">
                   <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-3.5">
-                    <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-xl border border-black/[0.08] bg-[#F5F5F7] sm:w-28 dark:border-white/[0.08] dark:bg-[#141416]">
+                    <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-xl border border-black/[0.09] bg-[#E8EBF0] sm:w-28 dark:border-white/[0.1] dark:bg-[#131318]">
                       {job.thumbnail ? (
                         <img
                           src={job.thumbnail}
@@ -513,7 +520,7 @@ export function AppleQueueView({
                         <button
                           type="button"
                           onClick={() => onCancelJob(job.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
                         >
                           <X className="h-3.5 w-3.5" />
                           <span>Cancel</span>
@@ -524,12 +531,17 @@ export function AppleQueueView({
                     {(job.status === 'failed' || job.status === 'canceled') && (
                       <HoverHelpText
                         align="right"
-                        description="Retry downloading this item"
+                        description={
+                          isOffline
+                            ? "You're offline. Reconnect to retry this download."
+                            : 'Retry downloading this item'
+                        }
                       >
                         <button
                           type="button"
+                          disabled={isOffline}
                           onClick={() => onRetryJob(job.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>Retry</span>

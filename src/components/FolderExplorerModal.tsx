@@ -123,8 +123,8 @@ export function FolderExplorerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-2xl dark:border-white/[0.12] dark:bg-[#1E1E22]">
-        <div className="flex items-center justify-between border-b border-black/[0.07] px-4 py-3.5 dark:border-white/[0.08]">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-2xl dark:border-white/[0.13] dark:bg-[#212128]">
+        <div className="flex items-center justify-between border-b border-black/[0.08] px-4 py-3.5 dark:border-white/[0.09]">
           <h2
             id="mf-folder-explorer-title"
             className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]"
@@ -142,7 +142,7 @@ export function FolderExplorerModal({
         </div>
 
         {/* Navigation / Breadcrumbs */}
-        <div className="flex items-center gap-2 border-b border-black/[0.06] bg-[#F5F5F7]/70 px-4 py-2.5 dark:border-white/[0.07] dark:bg-[#141416]/70">
+        <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6] px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#15151A]">
           <HoverHelpText side="bottom" description="Go up one folder">
             <button
               type="button"
@@ -206,7 +206,7 @@ export function FolderExplorerModal({
         {creatingFolder && (
           <form
             onSubmit={(e) => void handleCreateSubfolder(e)}
-            className="flex items-center gap-2 border-b border-black/[0.06] bg-[#F5F5F7]/40 px-4 py-2.5 dark:border-white/[0.07] dark:bg-[#141416]/40"
+            className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6]/65 px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#18181D]/70"
           >
             <HoverHelpText
               side="bottom"
@@ -220,7 +220,7 @@ export function FolderExplorerModal({
                 onChange={(e) => setNewFolderName(e.target.value)}
                 placeholder="New folder name..."
                 aria-label="New folder name"
-                className="h-8 w-full min-w-0 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.1] dark:bg-[#141416] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
+                className="h-8 w-full min-w-0 rounded-lg border border-black/[0.11] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
               />
             </HoverHelpText>
             <button

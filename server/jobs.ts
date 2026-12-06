@@ -13,6 +13,7 @@ import {
   hasCustomDownloadDir,
   summarizeQuality,
 } from './engine.ts';
+import { checkInternetConnectivity, isLikelyNetworkErrorText } from './connectivity.ts';
 import { resolveConfinedPath } from './security.ts';
 
 interface InternalJob {
@@ -27,6 +28,120 @@ const jobs = new Map<string, InternalJob>();
 const sseClients = new Set<Response>();
 
 const MAX_CONCURRENT = 2;
+
+const ROOT_DIR = process.cwd();
+const DATA_DIR = process.env.MEDIAFORGE_DATA_DIR
+  ? path.resolve(process.env.MEDIAFORGE_DATA_DIR)
+  : ROOT_DIR;
+const QUEUE_STORE_PATH = path.join(
+  DATA_DIR,
+  process.env.MEDIAFORGE_DATA_DIR ? 'queue-jobs.json' : '.queue-jobs.json',
+);
+
+interface PersistedJobRecord {
+  seq: number;
+  jobDir: string;
+  data: DownloadJob;
+}
+
+let lastProgressDiskSaveAt = 0;
+
+function saveJobsToDisk(): void {
+  try {
+    const dir = path.dirname(QUEUE_STORE_PATH);
+    fs.mkdirSync(dir, { recursive: true });
+    const records: PersistedJobRecord[] = Array.from(jobs.values())
+      .map((entry) => ({
+        seq: entry.seq,
+        jobDir: entry.jobDir,
+        data: entry.data,
+      }))
+      .sort((a, b) => a.seq - b.seq);
+    const payload = JSON.stringify(records, null, 2);
+    const tmpPath = `${QUEUE_STORE_PATH}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, payload, 'utf8');
+      fs.renameSync(tmpPath, QUEUE_STORE_PATH);
+    } catch {
+      fs.writeFileSync(QUEUE_STORE_PATH, payload, 'utf8');
+    }
+    lastProgressDiskSaveAt = Date.now();
+  } catch {
+    // Ignore persistence write errors
+  }
+}
+
+function maybeSaveProgressToDisk(): void {
+  if (Date.now() - lastProgressDiskSaveAt >= 2000) {
+    saveJobsToDisk();
+  }
+}
+
+function loadJobsFromDisk(): void {
+  try {
+    if (!fs.existsSync(QUEUE_STORE_PATH)) return;
+    const raw = fs.readFileSync(QUEUE_STORE_PATH, 'utf8');
+    if (!raw.trim()) return;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+
+    let maxSeq = 0;
+    let hasQueued = false;
+    let changedStatus = false;
+
+    for (const item of parsed) {
+      if (
+        !item ||
+        typeof item !== 'object' ||
+        typeof item.seq !== 'number' ||
+        typeof item.jobDir !== 'string' ||
+        !item.data ||
+        typeof item.data.id !== 'string'
+      ) {
+        continue;
+      }
+
+      const data = { ...(item.data as DownloadJob) };
+      if (data.status === 'downloading' || data.status === 'merging') {
+        data.status = 'failed';
+        data.speed = '';
+        data.speedBytesPerSec = 0;
+        data.eta = '';
+        data.errorMessage =
+          data.errorMessage ||
+          'Download was interrupted when the app closed. Click Retry to resume.';
+        changedStatus = true;
+      } else if (data.status === 'queued') {
+        hasQueued = true;
+      }
+
+      jobs.set(data.id, {
+        seq: item.seq,
+        jobDir: item.jobDir,
+        process: null,
+        data,
+      });
+      if (item.seq > maxSeq) maxSeq = item.seq;
+    }
+
+    if (maxSeq >= nextJobSeq) {
+      nextJobSeq = maxSeq + 1;
+    }
+    if (changedStatus) {
+      saveJobsToDisk();
+    }
+    if (hasQueued) {
+      const resumeTimer = setTimeout(() => {
+        processQueue();
+      }, 600);
+      resumeTimer.unref();
+    }
+  } catch {
+    // Ignore corrupt or unreadable queue store
+  }
+}
+
+loadJobsFromDisk();
 
 export function listJobs(): DownloadJob[] {
   return Array.from(jobs.values())
@@ -74,7 +189,7 @@ function parseFriendlyError(rawOutput: string): string {
   if (text.includes('http error 429') || text.includes('too many requests')) {
     return 'Rate limited by the source site. Please wait a moment and retry.';
   }
-  if (text.includes('name resolution') || text.includes('getaddrinfo') || text.includes('network is unreachable')) {
+  if (isLikelyNetworkErrorText(rawOutput)) {
     return 'Could not reach the media website. Check your internet connection.';
   }
   const lines = rawOutput
@@ -107,6 +222,7 @@ function processQueue(): void {
   }
 
   if (startedAny) {
+    saveJobsToDisk();
     broadcastJobs();
   }
 }
@@ -148,6 +264,25 @@ function isValidField(val: string | undefined): val is string {
 }
 
 async function runJob(jobEntry: InternalJob): Promise<void> {
+  if (!jobEntry.data.settings.network.proxyUrl) {
+    let conn = await checkInternetConnectivity();
+    if (!conn.online) {
+      conn = await checkInternetConnectivity(true);
+    }
+    if (!conn.online) {
+      jobEntry.data.status = 'failed';
+      jobEntry.data.speed = '';
+      jobEntry.data.speedBytesPerSec = 0;
+      jobEntry.data.eta = '';
+      jobEntry.data.errorMessage =
+        "You're offline. Reconnect to download media.";
+      saveJobsToDisk();
+      broadcastJobs();
+      processQueue();
+      return;
+    }
+  }
+
   const [ytdlpBin, ffmpegBin] = await Promise.all([
     ensureYtdlpBinary(),
     findFfmpegFallbackSafe(),
@@ -162,6 +297,7 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
   if (!ytdlpBin) {
     jobEntry.data.status = 'failed';
     jobEntry.data.errorMessage = 'Could not automatically install yt-dlp. Check your internet connection and retry.';
+    saveJobsToDisk();
     broadcastJobs();
     processQueue();
     return;
@@ -199,6 +335,7 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     if (force || now - lastProgressBroadcastAt >= 120) {
       lastProgressBroadcastAt = now;
       broadcastJobs();
+      maybeSaveProgressToDisk();
     }
   };
 
@@ -376,93 +513,107 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       jobEntry.data.speed = '';
       jobEntry.data.speedBytesPerSec = 0;
       jobEntry.data.errorMessage = err.message || 'Unable to start download process.';
+      saveJobsToDisk();
       broadcastJobs();
     }
     void processQueue();
   });
 
   child.on('close', (code) => {
-    if (stdoutRem) handleLine(stdoutRem, false);
-    if (stderrRem) handleLine(stderrRem, true);
-    jobEntry.process = null;
+    void (async () => {
+      if (stdoutRem) handleLine(stdoutRem, false);
+      if (stderrRem) handleLine(stderrRem, true);
+      jobEntry.process = null;
 
-    if (jobEntry.data.status === 'canceled') {
-      broadcastJobs();
-      void processQueue();
-      return;
-    }
+      if (jobEntry.data.status === 'canceled') {
+        broadcastJobs();
+        void processQueue();
+        return;
+      }
 
-    if (code === 0) {
-      let finalFile = printedFilePath;
-      if (!finalFile || !fs.existsSync(finalFile)) {
-        const ignoredExts = new Set([
-          '.part',
-          '.ytdl',
-          '.tmp',
-          '.temp',
-          '.jpg',
-          '.jpeg',
-          '.png',
-          '.webp',
-          '.srt',
-          '.vtt',
-          '.ass',
-          '.description',
-          '.json',
-        ]);
-        const candidates = fs.existsSync(jobEntry.jobDir)
-          ? fs
-              .readdirSync(jobEntry.jobDir)
-              .filter((f) => {
-                const ext = path.extname(f).toLowerCase();
-                return !ignoredExts.has(ext);
-              })
-              .map((f) => {
-                const full = path.join(jobEntry.jobDir, f);
-                try {
-                  const st = fs.statSync(full);
-                  return st.isFile() ? { full, stat: st } : null;
-                } catch {
-                  return null;
-                }
-              })
-              .filter((item): item is { full: string; stat: fs.Stats } =>
-                Boolean(item && item.stat.mtimeMs >= jobStartedAt - 5000),
-              )
-              .sort((a, b) => {
-                const timeDiff = b.stat.mtimeMs - a.stat.mtimeMs;
-                if (Math.abs(timeDiff) > 2000) return timeDiff;
-                return b.stat.size - a.stat.size;
-              })
-          : [];
-        if (candidates.length > 0) {
-          finalFile = candidates[0].full;
+      if (code === 0) {
+        let finalFile = printedFilePath;
+        if (!finalFile || !fs.existsSync(finalFile)) {
+          const ignoredExts = new Set([
+            '.part',
+            '.ytdl',
+            '.tmp',
+            '.temp',
+            '.jpg',
+            '.jpeg',
+            '.png',
+            '.webp',
+            '.srt',
+            '.vtt',
+            '.ass',
+            '.description',
+            '.json',
+          ]);
+          const candidates = fs.existsSync(jobEntry.jobDir)
+            ? fs
+                .readdirSync(jobEntry.jobDir)
+                .filter((f) => {
+                  const ext = path.extname(f).toLowerCase();
+                  return !ignoredExts.has(ext);
+                })
+                .map((f) => {
+                  const full = path.join(jobEntry.jobDir, f);
+                  try {
+                    const st = fs.statSync(full);
+                    return st.isFile() ? { full, stat: st } : null;
+                  } catch {
+                    return null;
+                  }
+                })
+                .filter((item): item is { full: string; stat: fs.Stats } =>
+                  Boolean(item && item.stat.mtimeMs >= jobStartedAt - 5000),
+                )
+                .sort((a, b) => {
+                  const timeDiff = b.stat.mtimeMs - a.stat.mtimeMs;
+                  if (Math.abs(timeDiff) > 2000) return timeDiff;
+                  return b.stat.size - a.stat.size;
+                })
+            : [];
+          if (candidates.length > 0) {
+            finalFile = candidates[0].full;
+          }
+        }
+
+        if (finalFile && fs.existsSync(finalFile)) {
+          const stat = fs.statSync(finalFile);
+          jobEntry.data.outputFileName = path.basename(finalFile);
+          jobEntry.data.localFilePath = finalFile;
+          jobEntry.data.fileSize = formatBytes(stat.size);
+        }
+
+        jobEntry.data.status = 'completed';
+        jobEntry.data.progress = 100;
+        jobEntry.data.speed = '';
+        jobEntry.data.speedBytesPerSec = 0;
+        jobEntry.data.eta = '';
+        jobEntry.data.completedAt = Date.now();
+      } else {
+        jobEntry.data.status = 'failed';
+        jobEntry.data.speed = '';
+        jobEntry.data.speedBytesPerSec = 0;
+        jobEntry.data.eta = '';
+        if (
+          !jobEntry.data.settings.network.proxyUrl &&
+          isLikelyNetworkErrorText(stderrBuffer)
+        ) {
+          const conn = await checkInternetConnectivity(true);
+          jobEntry.data.errorMessage = conn.online
+            ? parseFriendlyError(stderrBuffer)
+            : "You're offline. Reconnect to download media.";
+        } else {
+          jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer);
         }
       }
 
-      if (finalFile && fs.existsSync(finalFile)) {
-        const stat = fs.statSync(finalFile);
-        jobEntry.data.outputFileName = path.basename(finalFile);
-        jobEntry.data.localFilePath = finalFile;
-        jobEntry.data.fileSize = formatBytes(stat.size);
-      }
-
-      jobEntry.data.status = 'completed';
-      jobEntry.data.progress = 100;
-      jobEntry.data.speed = '';
-      jobEntry.data.speedBytesPerSec = 0;
-      jobEntry.data.eta = '';
-      jobEntry.data.completedAt = Date.now();
-    } else {
-      jobEntry.data.status = 'failed';
-      jobEntry.data.speed = '';
-      jobEntry.data.speedBytesPerSec = 0;
-      jobEntry.data.eta = '';
-      jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer);
-    }
-
-    broadcastJobs();
-    void processQueue();
+      saveJobsToDisk();
+      broadcastJobs();
+      void processQueue();
+    })();
   });
 }
 
@@ -531,6 +682,7 @@ export function enqueueJob(params: {
 
   const seq = nextJobSeq++;
   jobs.set(id, { seq, data: job, process: null, jobDir });
+  saveJobsToDisk();
   broadcastJobs();
   processQueue();
   return job;
@@ -543,6 +695,7 @@ export function cancelJob(id: string): DownloadJob | null {
   if (entry.process) {
     entry.process.kill('SIGTERM');
   }
+  saveJobsToDisk();
   broadcastJobs();
   void processQueue();
   return entry.data;
@@ -560,6 +713,7 @@ export function retryJob(id: string): DownloadJob | null {
   entry.data.eta = '';
   entry.data.errorMessage = null;
   entry.data.completedAt = null;
+  saveJobsToDisk();
   broadcastJobs();
   void processQueue();
   return entry.data;
@@ -579,19 +733,37 @@ export function removeJob(id: string): boolean {
     }
   }
   jobs.delete(id);
+  saveJobsToDisk();
   broadcastJobs();
   return true;
 }
 
 export function clearFinishedJobs(): void {
+  let removedAny = false;
   for (const [id, entry] of jobs.entries()) {
     if (
       entry.data.status === 'completed' ||
       entry.data.status === 'failed' ||
       entry.data.status === 'canceled'
     ) {
-      removeJob(id);
+      const entryProcess = entry.process;
+      if (entryProcess) {
+        entry.data.status = 'canceled';
+        entryProcess.kill('SIGTERM');
+      }
+      if (process.env.MEDIAFORGE_DESKTOP !== '1') {
+        const confined = resolveConfinedPath(getWebDownloadsRoot(), id);
+        if (confined && fs.existsSync(confined)) {
+          fs.rmSync(confined, { recursive: true, force: true });
+        }
+      }
+      jobs.delete(id);
+      removedAny = true;
     }
+  }
+  if (removedAny) {
+    saveJobsToDisk();
+    broadcastJobs();
   }
 }
 

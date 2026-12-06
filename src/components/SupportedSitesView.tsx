@@ -4,10 +4,19 @@ import { fetchSupportedExtractors } from '../lib/api';
 import { HoverHelpText } from './AppleControls';
 import { FEATURED_SITES } from './SiteBrandIcons';
 
+let cachedExtractorsState: {
+  extractors: string[];
+  fromEngine: boolean;
+} | null = null;
+
 export function SupportedSitesFooter() {
-  const [extractors, setExtractors] = useState<string[]>([]);
-  const [fromEngine, setFromEngine] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [extractors, setExtractors] = useState<string[]>(
+    () => cachedExtractorsState?.extractors ?? [],
+  );
+  const [fromEngine, setFromEngine] = useState(
+    () => cachedExtractorsState?.fromEngine ?? false,
+  );
+  const [loading, setLoading] = useState(() => cachedExtractorsState === null);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -16,7 +25,12 @@ export function SupportedSitesFooter() {
     fetchSupportedExtractors()
       .then((res) => {
         if (active) {
-          setExtractors(Array.from(new Set(res.extractors)));
+          const unique = Array.from(new Set(res.extractors));
+          cachedExtractorsState = {
+            extractors: unique,
+            fromEngine: res.fromEngine,
+          };
+          setExtractors(unique);
           setFromEngine(res.fromEngine);
         }
       })
@@ -61,13 +75,7 @@ export function SupportedSitesFooter() {
             onClick={() => setExpanded((prev) => !prev)}
             className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
           >
-            <span>
-              {expanded
-                ? 'Hide full list'
-                : fromEngine
-                  ? `View all ${extractors.length.toLocaleString()} sites`
-                  : 'View all sites'}
-            </span>
+            <span>{expanded ? 'Hide full list' : 'View all'}</span>
             {expanded ? (
               <ChevronUp className="h-3.5 w-3.5" />
             ) : (
@@ -93,12 +101,12 @@ export function SupportedSitesFooter() {
       </div>
 
       {expanded && (
-        <div className="mt-4 rounded-xl border border-black/[0.06] bg-white/70 p-3.5 dark:border-white/[0.07] dark:bg-[#1E1E22]/70">
+        <div className="mt-4 rounded-xl border border-black/[0.09] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:border-white/[0.11] dark:bg-[#212128]">
           <HoverHelpText
             description="Search supported sites by platform or domain name"
             className="w-full"
           >
-            <div className="flex w-full items-center rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+            <div className="flex w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.11] dark:bg-[#131318] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181F]">
               <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
               <input
                 type="text"

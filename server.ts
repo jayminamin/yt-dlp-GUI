@@ -39,6 +39,10 @@ import {
   subscribeJobEvents,
 } from './server/jobs.ts';
 import {
+  checkInternetConnectivity,
+  isLikelyNetworkErrorText,
+} from './server/connectivity.ts';
+import {
   resolveConfinedPath,
   sanitizeFormatId,
   sanitizeLanguageCode,
@@ -596,6 +600,12 @@ export async function createAppServer(): Promise<express.Express> {
 
   startEngineLifecycle();
 
+  app.get('/api/connectivity', async (req, res) => {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    const status = await checkInternetConnectivity(force);
+    res.json(status);
+  });
+
   app.get('/api/engine/status', async (_req, res) => {
     try {
       const status = await getEngineStatus();
@@ -946,6 +956,22 @@ export async function createAppServer(): Promise<express.Express> {
       return;
     }
 
+    const hasProxy = Boolean(req.body?.hasProxy);
+    if (!hasProxy) {
+      let conn = await checkInternetConnectivity();
+      if (!conn.online) {
+        conn = await checkInternetConnectivity(true);
+      }
+      if (!conn.online) {
+        res.status(503).json({
+          error:
+            "You're offline. Reconnect to fetch links and download media.",
+          code: 'OFFLINE',
+        });
+        return;
+      }
+    }
+
     const ytdlpBin = await ensureYtdlpBinary();
     if (!ytdlpBin) {
       res.status(503).json({
@@ -959,12 +985,22 @@ export async function createAppServer(): Promise<express.Express> {
       const preview = await inspectUrlWithYtdlp(ytdlpBin, check.url);
       res.json(preview);
     } catch (error) {
-      res.status(422).json({
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Could not fetch details for that link.',
-      });
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Could not fetch details for that link.';
+      if (!hasProxy && isLikelyNetworkErrorText(message)) {
+        const conn = await checkInternetConnectivity(true);
+        if (!conn.online) {
+          res.status(503).json({
+            error:
+              "You're offline. Reconnect to fetch links and download media.",
+            code: 'OFFLINE',
+          });
+          return;
+        }
+      }
+      res.status(422).json({ error: message });
     }
   });
 
@@ -976,7 +1012,7 @@ export async function createAppServer(): Promise<express.Express> {
     subscribeJobEvents(res);
   });
 
-  app.post('/api/jobs', (req, res) => {
+  app.post('/api/jobs', async (req, res) => {
     const items = Array.isArray(req.body?.items) ? req.body.items : [];
     if (items.length === 0 || items.length > 100) {
       res.status(400).json({
@@ -1008,6 +1044,20 @@ export async function createAppServer(): Promise<express.Express> {
     }
 
     const settings = normalizeSettings(req.body?.settings);
+    if (!settings.network.proxyUrl) {
+      let conn = await checkInternetConnectivity();
+      if (!conn.online) {
+        conn = await checkInternetConnectivity(true);
+      }
+      if (!conn.online) {
+        res.status(503).json({
+          error: "You're offline. Reconnect to download media.",
+          code: 'OFFLINE',
+        });
+        return;
+      }
+    }
+
     const created = validatedItems.map((item) =>
       enqueueJob({
         ...item,

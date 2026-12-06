@@ -107,8 +107,9 @@ export function AppleSidebar({
             : `hidden sm:sticky sm:top-3 sm:z-30 sm:my-3 sm:ml-3 sm:flex sm:h-[calc(100vh-1.5rem)] ${
                 isCollapsed ? 'sm:w-[72px] sm:p-4' : 'sm:w-[280px] sm:p-4'
               }`
-        } shrink-0 flex-col justify-between overflow-y-auto rounded-2xl border border-black/[0.07] bg-white/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.05)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#1C1C20]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.45)] ${
-          typeof window !== 'undefined' && window.mediaforgeDesktop?.platform === 'darwin'
+        } shrink-0 flex-col justify-between overflow-y-auto rounded-2xl border border-black/[0.09] bg-[#F7F8FA]/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.09] dark:bg-[#18181D]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] ${
+          typeof window !== 'undefined' &&
+          window.mediaforgeDesktop?.platform === 'darwin'
             ? 'sm:pt-9'
             : ''
         }`}
@@ -209,7 +210,7 @@ export function AppleSidebar({
                       className={`block absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ${
                         isQueueActive
                           ? 'bg-white ring-[#007AFF] dark:ring-[#0A84FF]'
-                          : 'bg-[#007AFF] ring-white dark:bg-[#0A84FF] dark:ring-[#1C1C20]'
+                          : 'bg-[#007AFF] ring-[#F7F8FA] dark:bg-[#0A84FF] dark:ring-[#18181D]'
                       }`}
                     />
                   )}
@@ -281,8 +282,8 @@ export function AppleSidebar({
                     onClick={() => onSelectPresetToEdit(null)}
                     className={`flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-xl px-2 text-left text-xs transition-colors whitespace-nowrap ${
                       isPresetsActive && editingPresetId === null
-                        ? 'bg-[#F5F5F7] font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
-                        : 'font-medium text-[#6E6E73] hover:bg-black/[0.035] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F5F7]'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2A2A33] dark:text-[#F5F5F7]'
+                        : 'font-medium text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.06] dark:hover:text-[#F5F5F7]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
@@ -309,8 +310,8 @@ export function AppleSidebar({
                       key={preset.id}
                       className={`group flex h-9 w-full shrink-0 items-center justify-between gap-1 rounded-xl px-2 text-xs transition-colors ${
                         isEditingThis
-                          ? 'bg-[#F5F5F7] font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
-                          : 'font-medium text-[#6E6E73] hover:bg-black/[0.035] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.05] dark:hover:text-[#F5F5F7]'
+                          ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2A2A33] dark:text-[#F5F5F7]'
+                          : 'font-medium text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.06] dark:hover:text-[#F5F5F7]'
                       }`}
                     >
                       <HoverHelpText

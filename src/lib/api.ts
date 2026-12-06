@@ -21,6 +21,20 @@ declare global {
   }
 }
 
+export interface ConnectivityStatus {
+  online: boolean;
+  checkedAt: number;
+}
+
+export class ApiError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+  }
+}
+
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -28,9 +42,18 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
       data && typeof data.error === 'string'
         ? data.error
         : `Request failed (${res.status})`;
-    throw new Error(message);
+    const code = data && typeof data.code === 'string' ? data.code : undefined;
+    throw new ApiError(message, code);
   }
   return data as T;
+}
+
+export async function fetchConnectivityStatus(
+  force = false,
+): Promise<ConnectivityStatus> {
+  const query = force ? '?force=1' : '';
+  const res = await fetch(`/api/connectivity${query}`);
+  return parseJsonResponse<ConnectivityStatus>(res);
 }
 
 export async function fetchEngineStatus(): Promise<EngineStatus> {
@@ -140,11 +163,14 @@ export async function openDownloadFolderOnDevice(): Promise<{
   return parseJsonResponse<{ opened: boolean; path: string; headless?: boolean }>(res);
 }
 
-export async function inspectMediaUrl(url: string): Promise<MediaPreview> {
+export async function inspectMediaUrl(
+  url: string,
+  hasProxy = false,
+): Promise<MediaPreview> {
   const res = await fetch('/api/inspect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, hasProxy }),
   });
   return parseJsonResponse<MediaPreview>(res);
 }

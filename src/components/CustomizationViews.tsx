@@ -72,7 +72,7 @@ export const SUBTITLE_LANGUAGE_OPTIONS: Array<{ code: string; label: string }> =
 const selectWidthClass = 'w-36 sm:w-56';
 
 const inputClass =
-  'h-8 w-36 sm:w-56 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]';
+  'h-8 w-36 sm:w-56 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]';
 
 function isAudioContainerType(container: OutputContainer): boolean {
   return (
@@ -640,7 +640,7 @@ export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionPro
                   }))
                 }
                 placeholder="1-5"
-                className="h-8 w-28 sm:w-36 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22] tabular-nums"
+                className="h-8 w-28 sm:w-36 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F] tabular-nums"
               />
             }
           />
@@ -857,7 +857,7 @@ export function GlobalSettingsView({
                 onClick={() => onSelectTheme(false)}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 ${
                   !isDark
-                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C35] dark:text-[#F5F5F7]'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7]'
                 }`}
               >
@@ -871,7 +871,7 @@ export function GlobalSettingsView({
                 onClick={() => onSelectTheme(true)}
                 className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 ${
                   isDark
-                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C32] dark:text-[#F5F5F7]'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C35] dark:text-[#F5F5F7]'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7]'
                 }`}
               >
@@ -1035,7 +1035,7 @@ export function GlobalSettingsView({
                   type="button"
                   disabled={isChecking}
                   onClick={onCheckForUpdates}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] disabled:opacity-60 sm:px-3 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 sm:px-3 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
                 >
                   {isChecking ? (
                     <>

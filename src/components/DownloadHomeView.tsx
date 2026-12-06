@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -73,6 +74,7 @@ interface DownloadHomeViewProps {
   installingEngine: boolean;
   onInstallEngine: () => void;
   onPickSaveFolder: () => void;
+  isOffline?: boolean;
 }
 
 function isAudioContainer(container: OutputContainer): boolean {
@@ -114,7 +116,7 @@ function CinematicThumbnail({
 
   return (
     <div
-      className={`relative aspect-video shrink-0 overflow-hidden bg-[#141416] ${className}`}
+      className={`relative aspect-video shrink-0 overflow-hidden bg-[#131318] ${className}`}
     >
       {src && !broken ? (
         <>
@@ -138,7 +140,7 @@ function CinematicThumbnail({
           />
         </>
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[#EBEBEF] dark:bg-[#141416]">
+        <div className="flex h-full w-full items-center justify-center bg-[#E8EBF0] dark:bg-[#131318]">
           <Film className="h-7 w-7 text-[#8E8E93]" />
         </div>
       )}
@@ -183,6 +185,7 @@ export function DownloadHomeView({
   installingEngine,
   onInstallEngine,
   onPickSaveFolder,
+  isOffline = false,
 }: DownloadHomeViewProps) {
   const [expandedPlaylistUrls, setExpandedPlaylistUrls] = useState<
     Record<string, boolean>
@@ -357,8 +360,9 @@ export function DownloadHomeView({
               ) : (
                 <button
                   type="button"
+                  disabled={isOffline}
                   onClick={onInstallEngine}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0066D6] dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                 >
                   <span>Retry Setup</span>
                 </button>
@@ -369,7 +373,7 @@ export function DownloadHomeView({
       )}
 
       {/* Unified Single & Multiple Link Fetch Card */}
-      <div className="rounded-2xl border border-black/[0.07] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="rounded-2xl border border-black/[0.09] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] dark:border-white/[0.11] dark:bg-[#212128]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-lg font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
             New Download
@@ -428,7 +432,7 @@ export function DownloadHomeView({
                 description="Paste any video or playlist link from YouTube, Vimeo, TikTok, or 1,000+ supported sites"
                 className="min-w-0 w-full flex-1"
               >
-                <div className="flex w-full items-center rounded-xl border border-black/[0.1] bg-[#F5F5F7] px-3.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141416] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+                <div className="flex w-full items-center rounded-xl border border-black/[0.11] bg-[#F2F3F6] px-3.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.11] dark:bg-[#131318] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181F]">
                   <Link2 className="h-4 w-4 shrink-0 text-[#8E8E93]" />
                   <input
                     ref={urlInputRef}
@@ -460,19 +464,21 @@ export function DownloadHomeView({
                   side="bottom"
                   align="right"
                   description={
-                    hasFetched
-                      ? 'Re-fetch media metadata and thumbnail'
-                      : 'Inspect the link to load video details and unlock options'
+                    isOffline
+                      ? "You're offline. Reconnect to fetch media details."
+                      : hasFetched
+                        ? 'Re-fetch media metadata and thumbnail'
+                        : 'Inspect the link to load video details and unlock options'
                   }
                   className="w-full sm:w-auto"
                 >
                   <button
                     type="button"
-                    disabled={!hasFetchableInput || inspecting}
+                    disabled={isOffline || !hasFetchableInput || inspecting}
                     onClick={onInspect}
-                    className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap sm:w-auto sm:shrink-0 ${
+                    className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:w-auto sm:shrink-0 ${
                       hasFetched
-                        ? 'border border-black/[0.1] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]'
+                        ? 'border border-black/[0.11] bg-[#F2F3F6] text-[#1D1D1F] hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742]'
                         : 'bg-[#007AFF] text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF]'
                     }`}
                   >
@@ -514,7 +520,7 @@ export function DownloadHomeView({
                     onChange={(e) => onBatchInputChange(e.target.value)}
                     placeholder="Paste links here (one per line)..."
                     aria-label="Multiple media links"
-                    className="block min-h-[42px] w-full min-w-0 max-w-full resize-y rounded-xl border border-black/[0.1] bg-[#F5F5F7] py-2.5 pl-10 pr-11 text-sm leading-5 text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.1] dark:bg-[#141416] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
+                    className="block min-h-[42px] w-full min-w-0 max-w-full resize-y rounded-xl border border-black/[0.11] bg-[#F2F3F6] py-2.5 pl-10 pr-11 text-sm leading-5 text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.11] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
                   />
                   {batchInput && (
                     <button
@@ -534,19 +540,21 @@ export function DownloadHomeView({
                   side="bottom"
                   align="right"
                   description={
-                    hasFetched
-                      ? 'Re-fetch metadata for all pasted links'
-                      : 'Fetch metadata previews for all pasted links'
+                    isOffline
+                      ? "You're offline. Reconnect to fetch media details."
+                      : hasFetched
+                        ? 'Re-fetch metadata for all pasted links'
+                        : 'Fetch metadata previews for all pasted links'
                   }
                   className="w-full sm:w-auto"
                 >
                   <button
                     type="button"
-                    disabled={!hasFetchableInput || inspecting}
+                    disabled={isOffline || !hasFetchableInput || inspecting}
                     onClick={onInspect}
-                    className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap sm:w-auto sm:shrink-0 ${
+                    className={`inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:w-auto sm:shrink-0 ${
                       hasFetched
-                        ? 'border border-black/[0.1] bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]'
+                        ? 'border border-black/[0.11] bg-[#F2F3F6] text-[#1D1D1F] hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742]'
                         : 'bg-[#007AFF] text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF]'
                     }`}
                   >
@@ -608,16 +616,17 @@ export function DownloadHomeView({
             <div className="flex items-center gap-3 shrink-0">
               <button
                 type="button"
+                disabled={isOffline}
                 onClick={onInspect}
-                className="font-semibold underline whitespace-nowrap"
+                className="font-semibold underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
               >
                 Retry
               </button>
               <button
                 type="button"
-                disabled={startingDownload}
+                disabled={isOffline || startingDownload}
                 onClick={onStartDownload}
-                className="rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:opacity-50 whitespace-nowrap"
+                className="rounded-lg bg-rose-600 px-3 py-1.5 font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
               >
                 Download Anyway
               </button>
@@ -631,7 +640,7 @@ export function DownloadHomeView({
         <section
           aria-label="Loading media preview"
           aria-busy="true"
-          className="overflow-hidden rounded-2xl border border-black/[0.07] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.05)] dark:border-white/[0.08] dark:bg-[#1E1E22] dark:shadow-[0_6px_24px_rgba(0,0,0,0.32)]"
+          className="overflow-hidden rounded-2xl border border-black/[0.09] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.05)] dark:border-white/[0.11] dark:bg-[#212128] dark:shadow-[0_6px_24px_rgba(0,0,0,0.36)]"
         >
           {batchMode && parsedBatch.validLinks.length > 1 ? (
             <div>
@@ -645,7 +654,7 @@ export function DownloadHomeView({
                 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="flex flex-col overflow-hidden rounded-xl border border-black/[0.07] bg-[#F5F5F7]/55 sm:flex-row dark:border-white/[0.08] dark:bg-[#141416]/70"
+                    className="flex flex-col overflow-hidden rounded-xl border border-black/[0.08] bg-[#F2F3F6]/70 sm:flex-row dark:border-white/[0.09] dark:bg-[#131318]/80"
                   >
                     <div className="aspect-video w-full shrink-0 animate-pulse bg-black/10 sm:w-[270px] dark:bg-white/10" />
                     <div className="flex min-w-0 flex-1 flex-col justify-between p-4">
@@ -686,7 +695,7 @@ export function DownloadHomeView({
       {!inspecting && !inspectError && hasFetched && (
         <section
           aria-label="Fetched media preview"
-          className="overflow-hidden rounded-2xl border border-black/[0.07] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.05)] dark:border-white/[0.08] dark:bg-[#1E1E22] dark:shadow-[0_6px_24px_rgba(0,0,0,0.32)]"
+          className="overflow-hidden rounded-2xl border border-black/[0.09] bg-white shadow-[0_4px_20px_rgba(0,0,0,0.05)] dark:border-white/[0.11] dark:bg-[#212128] dark:shadow-[0_6px_24px_rgba(0,0,0,0.36)]"
         >
           {fetchedItems.length === 1 ? (
             (() => {
@@ -754,8 +763,8 @@ export function DownloadHomeView({
                             }
                             className={`flex cursor-pointer flex-col overflow-hidden rounded-xl border transition-all sm:flex-row ${
                               isSelected
-                                ? 'border-[#007AFF]/30 bg-[#007AFF]/[0.025] dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/[0.04]'
-                                : 'border-black/[0.07] bg-[#F5F5F7]/55 opacity-70 hover:opacity-100 dark:border-white/[0.08] dark:bg-[#141416]/70'
+                                ? 'border-[#007AFF]/30 bg-[#007AFF]/[0.03] dark:border-[#0A84FF]/35 dark:bg-[#0A84FF]/[0.05]'
+                                : 'border-black/[0.08] bg-[#F2F3F6]/75 opacity-75 hover:opacity-100 dark:border-white/[0.09] dark:bg-[#18181F]/80'
                             }`}
                           >
                             <CinematicThumbnail
@@ -918,7 +927,7 @@ export function DownloadHomeView({
                   return (
                     <div
                       key={`${item.sourceUrl}-${idx}`}
-                      className="overflow-hidden rounded-xl border border-black/[0.07] bg-[#F5F5F7]/55 dark:border-white/[0.08] dark:bg-[#141416]/70"
+                      className="overflow-hidden rounded-xl border border-black/[0.08] bg-[#F2F3F6]/75 dark:border-white/[0.09] dark:bg-[#18181F]/80"
                     >
                       <div className="flex flex-col sm:flex-row">
                         <CinematicThumbnail
@@ -1017,7 +1026,7 @@ export function DownloadHomeView({
                       </div>
 
                       {hasSelectableEntries && isExpanded && (
-                        <div className="border-t border-black/[0.06] bg-white/80 dark:border-white/[0.07] dark:bg-[#1A1A1E]/85">
+                        <div className="border-t border-black/[0.06] bg-[#F7F8FA]/85 dark:border-white/[0.07] dark:bg-[#14141A]/90">
                           <div className="flex items-center justify-between gap-2 border-b border-black/[0.05] px-3.5 py-2 dark:border-white/[0.06]">
                             <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums dark:text-[#98989D]">
                               {selectedCount} of {entries.length} videos selected
@@ -1029,7 +1038,7 @@ export function DownloadHomeView({
                                 onClick={() =>
                                   onSelectAllPlaylistEntries(item.sourceUrl)
                                 }
-                                className="inline-flex h-6 items-center rounded-md border border-black/[0.08] bg-[#F5F5F7] px-2 text-[10.5px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E8E8ED] disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7]"
+                                className="inline-flex h-6 items-center rounded-md border border-black/[0.11] bg-[#F2F3F6] px-2 text-[10.5px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-45 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742]"
                               >
                                 Select All
                               </button>
@@ -1039,7 +1048,7 @@ export function DownloadHomeView({
                                 onClick={() =>
                                   onClearPlaylistEntries(item.sourceUrl)
                                 }
-                                className="inline-flex h-6 items-center rounded-md border border-black/[0.08] bg-[#F5F5F7] px-2 text-[10.5px] font-semibold text-[#6E6E73] transition-colors hover:bg-[#E8E8ED] disabled:opacity-45 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#98989D]"
+                                className="inline-flex h-6 items-center rounded-md border border-black/[0.11] bg-[#F2F3F6] px-2 text-[10.5px] font-semibold text-[#6E6E73] transition-colors hover:bg-[#E5E7EB] disabled:opacity-45 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#98989D] dark:hover:bg-[#373742]"
                               >
                                 Clear
                               </button>
@@ -1113,7 +1122,7 @@ export function DownloadHomeView({
       )}
 
       {/* Download Options Table + Destination & Action Bar */}
-      <div className="rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="rounded-2xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05)] dark:border-white/[0.11] dark:bg-[#212128]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3.5 dark:border-white/[0.07]">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
@@ -1485,7 +1494,7 @@ export function DownloadHomeView({
                       }
                       placeholder="1-5"
                       aria-label="Playlist item range"
-                      className="h-8 w-16 shrink-0 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:w-20 sm:px-2.5 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]"
+                      className="h-8 w-16 shrink-0 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:w-20 sm:px-2.5 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
                     />
                   </HoverHelpText>
                 )}
@@ -1564,7 +1573,7 @@ export function DownloadHomeView({
                       }
                       placeholder="00:00"
                       aria-label="Trim start time"
-                      className="h-8 w-20 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]"
+                      className="h-8 w-20 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
                     />
                   </label>
                 </HoverHelpText>
@@ -1591,7 +1600,7 @@ export function DownloadHomeView({
                           : '02:30'
                       }
                       aria-label="Trim end time"
-                      className="h-8 w-20 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#1E1E22]"
+                      className="h-8 w-20 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
                     />
                   </label>
                 </HoverHelpText>
@@ -1620,7 +1629,7 @@ export function DownloadHomeView({
                 <button
                   type="button"
                   onClick={onPickSaveFolder}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.08] bg-[#F5F5F7] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:border-[#007AFF]/40 hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:border-[#0A84FF]/40 dark:hover:bg-[#36363E] whitespace-nowrap shrink-0"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:border-[#007AFF]/40 hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:border-[#0A84FF]/40 dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
                   <span>{folderName}</span>
@@ -1631,17 +1640,19 @@ export function DownloadHomeView({
             <HoverHelpText
               align="right"
               description={
-                hasFetched
-                  ? totalDownloadCount === 0
-                    ? 'Select at least one video from the playlist to start downloading'
-                    : 'Start downloading and track progress in Queue'
-                  : 'Fetch a link above first to enable downloading'
+                isOffline
+                  ? "You're offline. Reconnect to start downloading."
+                  : hasFetched
+                    ? totalDownloadCount === 0
+                      ? 'Select at least one video from the playlist to start downloading'
+                      : 'Start downloading and track progress in Queue'
+                    : 'Fetch a link above first to enable downloading'
               }
               className="w-full sm:w-auto"
             >
               <button
                 type="button"
-                disabled={!hasFetched || startingDownload || totalDownloadCount === 0}
+                disabled={isOffline || !hasFetched || startingDownload || totalDownloadCount === 0}
                 onClick={onStartDownload}
                 className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#007AFF] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF] whitespace-nowrap sm:w-auto sm:shrink-0"
               >
@@ -1649,6 +1660,11 @@ export function DownloadHomeView({
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     <span>Starting Download...</span>
+                  </>
+                ) : isOffline ? (
+                  <>
+                    <WifiOff className="h-3.5 w-3.5" />
+                    <span>Offline</span>
                   </>
                 ) : (
                   <>

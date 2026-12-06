@@ -1,5 +1,6 @@
 import type { EngineStatus, NetworkSettings } from '../../shared/types';
 import { GlobalSettingsView } from './CustomizationViews';
+import { SupportedSitesFooter } from './SupportedSitesView';
 
 interface SettingsViewProps {
   networkSettings: NetworkSettings;
@@ -35,20 +36,23 @@ export function SettingsView({
   onSelectTheme,
 }: SettingsViewProps) {
   return (
-    <GlobalSettingsView
-      networkSettings={networkSettings}
-      onUpdateNetworkSettings={onUpdateNetworkSettings}
-      engineStatus={engineStatus}
-      engineLoading={engineLoading}
-      installingEngine={installingEngine}
-      updatingEngine={updatingEngine}
-      checkingUpdates={checkingUpdates}
-      onInstallEngine={onInstallEngine}
-      onUpdateEngine={onUpdateEngine}
-      onCheckForUpdates={onCheckForUpdates}
-      onToggleAutoCheckUpdates={onToggleAutoCheckUpdates}
-      isDark={isDark}
-      onSelectTheme={onSelectTheme}
-    />
+    <div>
+      <GlobalSettingsView
+        networkSettings={networkSettings}
+        onUpdateNetworkSettings={onUpdateNetworkSettings}
+        engineStatus={engineStatus}
+        engineLoading={engineLoading}
+        installingEngine={installingEngine}
+        updatingEngine={updatingEngine}
+        checkingUpdates={checkingUpdates}
+        onInstallEngine={onInstallEngine}
+        onUpdateEngine={onUpdateEngine}
+        onCheckForUpdates={onCheckForUpdates}
+        onToggleAutoCheckUpdates={onToggleAutoCheckUpdates}
+        isDark={isDark}
+        onSelectTheme={onSelectTheme}
+      />
+      <SupportedSitesFooter />
+    </div>
   );
 }

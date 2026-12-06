@@ -250,7 +250,7 @@ export function HoverHelpText({
               left: pos ? pos.left : -9999,
               opacity: pos ? 1 : 0,
             }}
-            className="pointer-events-none z-[120] w-max max-w-[260px] whitespace-normal rounded-xl border border-black/[0.12] bg-white px-3 py-2 text-left text-[11.5px] font-normal leading-relaxed text-[#3A3A3C] shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.08)] dark:border-white/[0.16] dark:bg-[#27272D] dark:text-[#E5E5EA] dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
+            className="pointer-events-none z-[120] w-max max-w-[260px] whitespace-normal rounded-xl border border-black/[0.12] bg-white px-3 py-2 text-left text-[11.5px] font-normal leading-relaxed text-[#3A3A3C] shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.08)] dark:border-white/[0.16] dark:bg-[#2A2A33] dark:text-[#E5E5EA] dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
           >
             <span>{description}</span>
             {pos && (
@@ -261,7 +261,7 @@ export function HoverHelpText({
                     ? { top: pos.arrowOffset, transform: 'translateY(-50%) rotate(45deg)' }
                     : { left: pos.arrowOffset, transform: 'translateX(-50%) rotate(45deg)' }
                 }
-                className={`absolute h-2.5 w-2.5 bg-white dark:bg-[#27272D] border-black/[0.12] dark:border-white/[0.16] ${
+                className={`absolute h-2.5 w-2.5 bg-white dark:bg-[#2A2A33] border-black/[0.12] dark:border-white/[0.16] ${
                   pos.resolvedSide === 'right'
                     ? '-left-[5px] border-l border-b'
                     : pos.resolvedSide === 'bottom'
@@ -446,7 +446,7 @@ export function AppleSelect({
       onClick={() => {
         if (!disabled) setOpen((prev) => !prev);
       }}
-      className={`inline-flex h-8 items-center justify-between gap-2 rounded-lg border border-black/[0.1] bg-[#F5F5F7] px-2.5 text-left text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#ECECF0] focus-visible:border-[#007AFF] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E] dark:focus-visible:border-[#0A84FF] ${className}`}
+      className={`inline-flex h-8 items-center justify-between gap-2 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-left text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] focus-visible:border-[#007AFF] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] dark:focus-visible:border-[#0A84FF] ${className}`}
     >
       <span className="flex min-w-0 flex-1 items-center gap-2">
         {SelectedIcon && (
@@ -497,7 +497,7 @@ export function AppleSelect({
               maxWidth: 'calc(100vw - 24px)',
               transform: coords.flipUp ? 'translateY(-100%)' : undefined,
             }}
-            className="z-[90] max-h-64 overflow-y-auto rounded-xl border border-black/[0.09] bg-white/95 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.14)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#242429]/95 dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)]"
+            className="z-[90] max-h-64 overflow-y-auto rounded-xl border border-black/[0.1] bg-white/98 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.14)] backdrop-blur-xl dark:border-white/[0.14] dark:bg-[#272730]/98 dark:shadow-[0_16px_40px_rgba(0,0,0,0.6)]"
           >
             {options && options.length > 0 && (
               <div className="space-y-0.5">{options.map(renderOption)}</div>
@@ -542,7 +542,7 @@ export function GroupedCard({
           {title}
         </h2>
       )}
-      <div className="divide-y divide-black/[0.06] rounded-2xl border border-black/[0.07] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)] dark:divide-white/[0.07] dark:border-white/[0.08] dark:bg-[#1E1E22]">
+      <div className="divide-y divide-black/[0.07] rounded-2xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:divide-white/[0.08] dark:border-white/[0.11] dark:bg-[#212128]">
         {children}
       </div>
       {footer && (

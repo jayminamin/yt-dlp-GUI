@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Loader2, Menu } from 'lucide-react';
+import { ArrowUpCircle, Loader2, Menu, RefreshCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILT_IN_PRESETS,
@@ -20,11 +20,13 @@ import { FolderExplorerModal } from './components/FolderExplorerModal';
 import { PresetsView } from './components/PresetsView';
 import { SettingsView } from './components/SettingsView';
 import {
+  ApiError,
   browseSaveFolder,
   cancelDownloadJob,
   checkMediaEngineUpdates,
   clearFinishedDownloadJobs,
   enqueueDownloads,
+  fetchConnectivityStatus,
   fetchEngineStatus,
   inspectMediaUrl,
   installMediaEngine,
@@ -413,6 +415,13 @@ export default function App() {
   const [forcePromptVersion, setForcePromptVersion] = useState<string | null>(null);
   const prevEngineReadyRef = useRef<boolean | null>(null);
 
+  const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+  const [serverOnline, setServerOnline] = useState<boolean>(true);
+  const [checkingConnectivity, setCheckingConnectivity] = useState(false);
+  const prevOfflineRef = useRef<boolean | null>(null);
+
   const [toast, setToast] = useState<{
     message: string;
     tone: 'neutral' | 'error';
@@ -430,6 +439,104 @@ export default function App() {
     const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  const hasCustomProxy = globalNetwork.proxyUrl.trim().length > 0;
+  const isOffline = !browserOnline || (!hasCustomProxy && !serverOnline);
+
+  const checkConnectivity = useCallback(
+    async (force = false, notifyOnResult = false): Promise<boolean> => {
+      const navOnline =
+        typeof navigator === 'undefined' ? true : navigator.onLine;
+      setBrowserOnline(navOnline);
+      if (!navOnline) {
+        setServerOnline(false);
+        if (notifyOnResult) {
+          showToast(
+            'Still offline — please check your internet connection.',
+            'error',
+          );
+        }
+        return false;
+      }
+
+      setCheckingConnectivity(true);
+      try {
+        const status = await fetchConnectivityStatus(force);
+        setServerOnline(status.online);
+        if (notifyOnResult) {
+          if (status.online) {
+            showToast('Back online — ready to download.');
+          } else {
+            showToast(
+              'Still offline — please check your internet connection.',
+              'error',
+            );
+          }
+        }
+        return status.online;
+      } catch {
+        // Keep current browserOnline state if local backend check itself failed
+        return navOnline;
+      } finally {
+        setCheckingConnectivity(false);
+      }
+    },
+    [showToast],
+  );
+
+  useEffect(() => {
+    void checkConnectivity(true);
+
+    const handleOnline = () => {
+      setBrowserOnline(true);
+      void checkConnectivity(true);
+    };
+    const handleOffline = () => {
+      setBrowserOnline(false);
+      setServerOnline(false);
+    };
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void checkConnectivity(false);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [checkConnectivity]);
+
+  useEffect(() => {
+    const intervalMs = isOffline ? 5000 : 15000;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkConnectivity(isOffline);
+      }
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [isOffline, checkConnectivity]);
+
+  useEffect(() => {
+    const prev = prevOfflineRef.current;
+    prevOfflineRef.current = isOffline;
+    if (prev === null) return;
+    if (!prev && isOffline) {
+      showToast(
+        "You're offline. Reconnect to download media.",
+        'error',
+      );
+    } else if (prev && !isOffline) {
+      showToast('Back online — ready to download.');
+    }
+  }, [isOffline, showToast]);
 
   const isPresetModified = useMemo(
     () =>
@@ -542,6 +649,13 @@ export default function App() {
   ]);
 
   const handleInstallEngine = async () => {
+    if (isOffline) {
+      showToast(
+        "You're offline. Reconnect to install yt-dlp.",
+        'error',
+      );
+      return;
+    }
     setInstallingEngine(true);
     try {
       const status = await installMediaEngine();
@@ -553,6 +667,7 @@ export default function App() {
           : `yt-dlp ${status.ytdlpVersion ?? ''} installed and ready.`.trim(),
       );
     } catch (err) {
+      void checkConnectivity(true);
       showToast(
         err instanceof Error ? err.message : 'Unable to install media engine.',
         'error',
@@ -563,6 +678,13 @@ export default function App() {
   };
 
   const handleUpdateEngine = async () => {
+    if (isOffline) {
+      showToast(
+        "You're offline. Reconnect to update yt-dlp.",
+        'error',
+      );
+      return;
+    }
     setUpdatingEngine(true);
     try {
       const status = await updateMediaEngine();
@@ -582,6 +704,7 @@ export default function App() {
           : 'yt-dlp updated to the latest version.',
       );
     } catch (err) {
+      void checkConnectivity(true);
       showToast(
         err instanceof Error ? err.message : 'Unable to update yt-dlp.',
         'error',
@@ -592,11 +715,19 @@ export default function App() {
   };
 
   const handleCheckForUpdates = async () => {
+    if (isOffline) {
+      showToast(
+        "You're offline. Reconnect to check for updates.",
+        'error',
+      );
+      return;
+    }
     setCheckingUpdates(true);
     try {
       const result = await checkMediaEngineUpdates();
       setEngineStatus(result);
       if (result.checkError) {
+        void checkConnectivity(true);
         showToast(result.checkError, 'error');
       } else if (result.updateAvailable && result.latestYtdlpVersion) {
         setForcePromptVersion(result.latestYtdlpVersion);
@@ -609,6 +740,7 @@ export default function App() {
         );
       }
     } catch (err) {
+      void checkConnectivity(true);
       showToast(
         err instanceof Error ? err.message : 'Could not check for yt-dlp updates.',
         'error',
@@ -1138,6 +1270,20 @@ export default function App() {
   };
 
   const handleInspect = async () => {
+    if (isOffline) {
+      const nowOnline = await checkConnectivity(true);
+      if (!nowOnline && !hasCustomProxy) {
+        setInspectError(
+          "You're offline. Reconnect to fetch links and download media.",
+        );
+        showToast(
+          "You're offline. Reconnect to download media.",
+          'error',
+        );
+        return;
+      }
+    }
+
     const links = batchMode
       ? parseBatchLinks(batchInput).validLinks.slice(0, 100)
       : (() => {
@@ -1163,7 +1309,7 @@ export default function App() {
     if (links.length === 1) {
       const targetUrl = links[0];
       try {
-        const data = await inspectMediaUrl(targetUrl);
+        const data = await inspectMediaUrl(targetUrl, hasCustomProxy);
         const list = [{ ...data, sourceUrl: targetUrl }];
         setFetchedItems(list);
         const init = buildInitialPlaylistSelection(list, draftSettings.playlist);
@@ -1178,6 +1324,11 @@ export default function App() {
       } catch (err) {
         setFetchedItems([]);
         setSelectedPlaylistEntries({});
+        if (err instanceof ApiError && err.code === 'OFFLINE') {
+          setServerOnline(false);
+        } else {
+          void checkConnectivity(true);
+        }
         setInspectError(
           err instanceof Error
             ? err.message
@@ -1202,9 +1353,12 @@ export default function App() {
         if (index >= links.length) break;
         const link = links[index];
         try {
-          const data = await inspectMediaUrl(link);
+          const data = await inspectMediaUrl(link, hasCustomProxy);
           results[index] = { ...data, sourceUrl: link };
-        } catch {
+        } catch (err) {
+          if (err instanceof ApiError && err.code === 'OFFLINE') {
+            setServerOnline(false);
+          }
           let host = 'Media Link';
           try {
             host = new URL(link).hostname.replace(/^www\./, '');
@@ -1263,6 +1417,17 @@ export default function App() {
   };
 
   const handleStartDownload = async () => {
+    if (isOffline) {
+      const nowOnline = await checkConnectivity(true);
+      if (!nowOnline && !hasCustomProxy) {
+        showToast(
+          "You're offline. Reconnect to download media.",
+          'error',
+        );
+        return;
+      }
+    }
+
     type EnqueueItem = {
       url: string;
       title?: string;
@@ -1403,6 +1568,11 @@ export default function App() {
           : `Added ${totalQueued} downloads to Queue.`,
       );
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'OFFLINE') {
+        setServerOnline(false);
+      } else {
+        void checkConnectivity(true);
+      }
       showToast(
         err instanceof Error ? err.message : 'Could not start download.',
         'error',
@@ -1415,11 +1585,11 @@ export default function App() {
   const isElectronDesktop = Boolean(window.mediaforgeDesktop?.isDesktop);
 
   return (
-    <div className="flex min-h-screen flex-row bg-[#F5F5F7] text-[#1D1D1F] dark:bg-[#141416] dark:text-[#F5F5F7]">
+    <div className="flex min-h-screen flex-row bg-[#EAECEF] text-[#1D1D1F] dark:bg-[#0E0E11] dark:text-[#F5F5F7]">
       {isElectronDesktop && (
         <div
           aria-hidden="true"
-          className="desktop-drag-region fixed inset-x-0 top-0 z-20 h-7"
+          className="desktop-drag-region fixed inset-x-0 top-0 z-20 h-8"
         />
       )}
       <AppleSidebar
@@ -1478,7 +1648,7 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Compact Floating Glass Top Bar (small screens only; no brand/logo, centered page title) */}
-        <header className="sticky top-2.5 z-30 mx-3 mt-2.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-2xl border border-black/[0.07] bg-white/90 px-2.5 py-2 shadow-[0_4px_18px_rgba(0,0,0,0.05)] backdrop-blur-xl sm:hidden dark:border-white/[0.08] dark:bg-[#1C1C20]/92 dark:shadow-[0_6px_24px_rgba(0,0,0,0.45)]">
+        <header className="sticky top-2.5 z-30 mx-3 mt-2.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-2xl border border-black/[0.09] bg-[#F7F8FA]/92 px-2.5 py-2 shadow-[0_4px_18px_rgba(0,0,0,0.06)] backdrop-blur-xl sm:hidden dark:border-white/[0.1] dark:bg-[#18181D]/92 dark:shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
           <div className="justify-self-start">
             <HoverHelpText side="bottom" description="Open navigation menu">
               <button
@@ -1486,7 +1656,7 @@ export default function App() {
                 aria-label="Open menu"
                 aria-expanded={mobileMenuOpen}
                 onClick={() => setMobileMenuOpen(true)}
-                className="relative inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#F5F5F7] text-[#1D1D1F] transition-colors hover:bg-[#ECECF0] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]"
+                className="relative inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#EFF1F4] text-[#1D1D1F] transition-colors hover:bg-[#E3E6EB] dark:bg-[#2A2A33] dark:text-[#F5F5F7] dark:hover:bg-[#343440]"
               >
                 <Menu className="h-4 w-4 shrink-0" />
                 {activeJobCount > 0 && (
@@ -1525,16 +1695,62 @@ export default function App() {
           </div>
         </header>
 
-        <main
-          className={`mx-auto w-full max-w-[820px] flex-1 px-3 py-4 sm:px-6 ${
-            isElectronDesktop ? 'sm:pt-8 sm:pb-6' : 'sm:py-6'
-          }`}
-        >
+        <main className="relative mx-auto w-full max-w-[820px] flex-1 px-3 py-4 sm:px-6 sm:pt-11 sm:pb-6">
+          {effectiveCollapsed && !isMobileViewport && (
+            <div className="pointer-events-none absolute top-3.5 left-3 hidden items-baseline gap-1.5 font-display tracking-tight sm:left-6 sm:inline-flex">
+              <span className="text-[14px] font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                yt-dlp GUI
+              </span>
+              <span className="text-[12px] font-medium text-[#8E8E93]">
+                by jaymin
+              </span>
+            </div>
+          )}
+          {isOffline && (
+            <div
+              role="alert"
+              aria-label="No internet connection"
+              className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#FF9500]/35 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:flex-row sm:items-center sm:justify-between dark:border-[#FF9F0A]/35 dark:bg-[#212128]"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <SquircleIcon icon={WifiOff} color="#FF9500" />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                    No Internet Connection
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                    You're offline. Reconnect to the internet to fetch links and download media.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end shrink-0">
+                <button
+                  type="button"
+                  disabled={checkingConnectivity}
+                  onClick={() => void checkConnectivity(true, true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap"
+                >
+                  {checkingConnectivity ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Checking...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Check Again</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
           {showUpdatePrompt && engineStatus && (
             <div
               role="region"
               aria-label="yt-dlp update available"
-              className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#007AFF]/25 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:flex-row sm:items-center sm:justify-between dark:border-[#0A84FF]/30 dark:bg-[#1E1E22]"
+              className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#007AFF]/25 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:flex-row sm:items-center sm:justify-between dark:border-[#0A84FF]/35 dark:bg-[#212128]"
             >
               <div className="flex items-start gap-3 min-w-0">
                 <SquircleIcon icon={ArrowUpCircle} color="#007AFF" />
@@ -1635,6 +1851,7 @@ export default function App() {
               installingEngine={installingEngine}
               onInstallEngine={() => void handleInstallEngine()}
               onPickSaveFolder={() => void handleChooseSaveFolder('download')}
+              isOffline={isOffline}
             />
           )}
 
@@ -1666,9 +1883,26 @@ export default function App() {
           {activeSection === 'queue' && (
             <AppleQueueView
               jobs={jobs}
+              isOffline={isOffline}
               onCancelJob={(id) => void cancelDownloadJob(id)}
-              onRetryJob={(id) => void retryDownloadJob(id)}
+              onRetryJob={(id) => {
+                if (isOffline) {
+                  showToast(
+                    "You're offline. Reconnect to retry downloads.",
+                    'error',
+                  );
+                  return;
+                }
+                void retryDownloadJob(id);
+              }}
               onRetryFailed={() => {
+                if (isOffline) {
+                  showToast(
+                    "You're offline. Reconnect to retry downloads.",
+                    'error',
+                  );
+                  return;
+                }
                 const failedIds = jobs
                   .filter((j) => j.status === 'failed' || j.status === 'canceled')
                   .map((j) => j.id);
@@ -1721,7 +1955,7 @@ export default function App() {
           className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-lg backdrop-blur-md ${
             toast.tone === 'error'
               ? 'border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-[#2A181D] dark:text-rose-200'
-              : 'border-black/[0.08] bg-white/95 text-[#1D1D1F] dark:border-white/[0.1] dark:bg-[#1E1E22]/95 dark:text-[#F5F5F7]'
+              : 'border-black/[0.09] bg-white/95 text-[#1D1D1F] dark:border-white/[0.12] dark:bg-[#212128]/95 dark:text-[#F5F5F7]'
           }`}
         >
           {toast.message}
