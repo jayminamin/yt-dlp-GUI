@@ -124,7 +124,7 @@ function createWindow(port) {
     height: 860,
     minWidth: 1024,
     minHeight: 700,
-    backgroundColor: '#0E0E11',
+    backgroundColor: '#121214',
     title: 'yt-dlp GUI by jaymin',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
@@ -132,8 +132,8 @@ function createWindow(port) {
     ...(!isMac
       ? {
           titleBarOverlay: {
-            color: '#0E0E11',
-            symbolColor: '#98989D',
+            color: '#121214',
+            symbolColor: '#A1A1AA',
             height: 30,
           },
         }
@@ -202,11 +202,11 @@ ipcMain.handle('mediaforge:open-folder', async (_event, folderPath) => {
 ipcMain.handle('mediaforge:set-titlebar-theme', (_event, isDark) => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const dark = Boolean(isDark);
-  mainWindow.setBackgroundColor(dark ? '#0E0E11' : '#EAECEF');
+  mainWindow.setBackgroundColor(dark ? '#121214' : '#EAECEF');
   if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
     mainWindow.setTitleBarOverlay({
-      color: dark ? '#0E0E11' : '#EAECEF',
-      symbolColor: dark ? '#98989D' : '#1D1D1F',
+      color: dark ? '#121214' : '#EAECEF',
+      symbolColor: dark ? '#A1A1AA' : '#1D1D1F',
       height: 30,
     });
   }

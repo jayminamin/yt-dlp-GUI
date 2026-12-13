@@ -1,4 +1,4 @@
-import { ArrowUpCircle, Loader2, Menu, RefreshCw, WifiOff } from 'lucide-react';
+import { ArrowUpCircle, Loader2, RefreshCw, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUILT_IN_PRESETS,
@@ -12,13 +12,14 @@ import {
   type PresetIconId,
   type PresetProfile,
 } from '../shared/types';
-import { HoverHelpText, SquircleIcon } from './components/AppleControls';
+import { SquircleIcon } from './components/AppleControls';
 import { AppleQueueView } from './components/AppleQueueView';
 import { AppleSidebar, type AppleNavSection } from './components/AppleSidebar';
 import { DownloadHomeView } from './components/DownloadHomeView';
 import { FolderExplorerModal } from './components/FolderExplorerModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { PresetsView } from './components/PresetsView';
-import { SettingsView } from './components/SettingsView';
+import { type MobileSettingsTab, SettingsView } from './components/SettingsView';
 import {
   ApiError,
   browseSaveFolder,
@@ -47,7 +48,6 @@ const ACTIVE_PRESET_KEY = 'mediaforge.activePresetId.v1';
 const DRAFT_SETTINGS_KEY = 'mediaforge.draftSettings.v2';
 const CUSTOM_MANUAL_SETTINGS_KEY = 'mediaforge.customManualSettings.v2';
 const THEME_KEY = 'mediaforge.theme.v1';
-const SIDEBAR_COLLAPSED_KEY = 'mediaforge.sidebarCollapsed.v1';
 const DISMISSED_UPDATE_KEY = 'mediaforge.dismissedYtdlpVersion.v1';
 export const CUSTOM_PRESET_ID = 'custom';
 
@@ -209,70 +209,39 @@ export default function App() {
   }, [isDark]);
 
   const [activeSection, setActiveSection] = useState<AppleNavSection>('download');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const [presetsMenuOpen, setPresetsMenuOpen] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) !== 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [presetsMenuOpen, setPresetsMenuOpen] = useState<boolean>(true);
+  const [mobileSettingsTab, setMobileSettingsTab] =
+    useState<MobileSettingsTab>('general');
 
-  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(() => {
+  const [isSmallViewport, setIsSmallViewport] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return window.matchMedia('(max-width: 1023px)').matches;
+    return window.matchMedia('(max-width: 767px)').matches;
   });
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return window.matchMedia('(max-width: 639px)').matches;
-  });
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mqCompact = window.matchMedia('(max-width: 1023px)');
-    const mqMobile = window.matchMedia('(max-width: 639px)');
+    const mqSmall = window.matchMedia('(max-width: 767px)');
     const sync = () => {
-      setIsCompactViewport(mqCompact.matches);
-      setIsMobileViewport(mqMobile.matches);
-      if (!mqMobile.matches) {
-        setMobileMenuOpen(false);
+      setIsSmallViewport(mqSmall.matches);
+      if (mqSmall.matches) {
+        setActiveSection((prev) => {
+          if (prev === 'presets') {
+            setMobileSettingsTab('presets');
+            return 'settings';
+          }
+          return prev;
+        });
       }
     };
     sync();
-    mqCompact.addEventListener('change', sync);
-    mqMobile.addEventListener('change', sync);
+    mqSmall.addEventListener('change', sync);
     return () => {
-      mqCompact.removeEventListener('change', sync);
-      mqMobile.removeEventListener('change', sync);
+      mqSmall.removeEventListener('change', sync);
     };
   }, []);
 
-  const effectiveCollapsed = isCompactViewport || sidebarCollapsed;
-  const isMenuExtended = (isMobileViewport && mobileMenuOpen) || !effectiveCollapsed;
-
-  useEffect(() => {
-    setPresetsMenuOpen(isMenuExtended);
-  }, [isMenuExtended]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(sidebarCollapsed));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [sidebarCollapsed]);
-
   const [urlInput, setUrlInput] = useState('');
-  const [batchInput, setBatchInput] = useState('');
-  const [batchMode, setBatchMode] = useState(false);
-  const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const urlInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [builtInPresets, setBuiltInPresets] = useState<PresetProfile[]>(() =>
     loadBuiltInPresets(),
@@ -1057,7 +1026,12 @@ export default function App() {
         activePresetId !== CUSTOM_PRESET_ID ? activePresetId : null,
       );
     }
-    setActiveSection('presets');
+    if (isSmallViewport) {
+      setMobileSettingsTab('presets');
+      setActiveSection('settings');
+    } else {
+      setActiveSection('presets');
+    }
   };
 
   const isPurePlaylistLink = (rawUrl: string): boolean => {
@@ -1284,17 +1258,19 @@ export default function App() {
       }
     }
 
-    const links = batchMode
-      ? parseBatchLinks(batchInput).validLinks.slice(0, 100)
-      : (() => {
-          const raw = urlInput.trim();
-          const targetUrl = isValidMediaLink(raw) ?? raw;
-          return targetUrl ? [targetUrl] : [];
-        })();
+    const parsed = parseBatchLinks(urlInput);
+    const links =
+      parsed.validLinks.length > 0
+        ? parsed.validLinks.slice(0, 100)
+        : (() => {
+            const raw = urlInput.trim();
+            if (!raw || /[\r\n\s]/.test(raw)) return [];
+            return [isValidMediaLink(raw) ?? raw];
+          })();
 
     if (links.length === 0) {
       showToast(
-        batchMode
+        urlInput.trim()
           ? 'Paste at least one valid http:// or https:// link.'
           : 'Paste a valid media link first.',
         'error',
@@ -1406,14 +1382,10 @@ export default function App() {
       delete next[sourceUrl];
       return next;
     });
-    if (batchMode) {
-      const remaining = parseBatchLinks(batchInput).validLinks.filter(
-        (link) => link !== sourceUrl,
-      );
-      setBatchInput(remaining.join('\n'));
-    } else {
-      setUrlInput('');
-    }
+    const remaining = parseBatchLinks(urlInput).validLinks.filter(
+      (link) => link !== sourceUrl,
+    );
+    setUrlInput(remaining.join('\n'));
   };
 
   const handleStartDownload = async () => {
@@ -1488,12 +1460,18 @@ export default function App() {
           });
         }
       }
-    } else if (batchMode) {
-      const links = parseBatchLinks(batchInput).validLinks.slice(0, 100);
-      for (const url of links) expandedSingleItems.push({ url });
     } else {
-      const single = isValidMediaLink(urlInput) ?? urlInput.trim();
-      if (single) expandedSingleItems.push({ url: single });
+      const parsed = parseBatchLinks(urlInput);
+      if (parsed.validLinks.length > 0) {
+        for (const url of parsed.validLinks.slice(0, 100)) {
+          expandedSingleItems.push({ url });
+        }
+      } else {
+        const raw = urlInput.trim();
+        if (raw && !/[\r\n\s]/.test(raw)) {
+          expandedSingleItems.push({ url: isValidMediaLink(raw) ?? raw });
+        }
+      }
     }
 
     const totalQueued = expandedSingleItems.length + playlistRangeJobs.length;
@@ -1504,7 +1482,7 @@ export default function App() {
       showToast(
         hasAnyPlaylist
           ? 'Select at least one video from the playlist first.'
-          : batchMode
+          : urlInput.trim()
             ? 'Paste at least one valid http:// or https:// link.'
             : 'Paste a valid media link first.',
         'error',
@@ -1553,11 +1531,7 @@ export default function App() {
         });
       }
 
-      if (batchMode) {
-        setBatchInput('');
-      } else {
-        setUrlInput('');
-      }
+      setUrlInput('');
       setFetchedItems([]);
       setSelectedPlaylistEntries({});
       setInspectError(null);
@@ -1585,7 +1559,7 @@ export default function App() {
   const isElectronDesktop = Boolean(window.mediaforgeDesktop?.isDesktop);
 
   return (
-    <div className="flex min-h-screen flex-row bg-[#EAECEF] text-[#1D1D1F] dark:bg-[#0E0E11] dark:text-[#F5F5F7]">
+    <div className="flex min-h-screen flex-row bg-[#EAECEF] text-[#1D1D1F] dark:bg-[#121214] dark:text-[#F5F5F7]">
       {isElectronDesktop && (
         <div
           aria-hidden="true"
@@ -1596,30 +1570,15 @@ export default function App() {
         activeSection={activeSection}
         onSelectSection={(sec) => {
           if (sec === 'presets') {
-            setPresetsMenuOpen(!effectiveCollapsed || mobileMenuOpen);
+            setPresetsMenuOpen(true);
             openPresetsSection();
           } else {
             setEditingPresetId(null);
             setActiveSection(sec);
           }
-          if (isMobileViewport) {
-            setMobileMenuOpen(false);
-          }
-        }}
-        collapsed={effectiveCollapsed}
-        canExpand={!isCompactViewport}
-        mobileDrawerOpen={isMobileViewport && mobileMenuOpen}
-        onCloseMobileDrawer={() => setMobileMenuOpen(false)}
-        onToggleCollapsed={() => {
-          if (isCompactViewport) return;
-          setSidebarCollapsed((prev) => !prev);
         }}
         presetsMenuOpen={presetsMenuOpen}
         onTogglePresetsMenu={() => {
-          if (effectiveCollapsed && !mobileMenuOpen) {
-            openPresetsSection();
-            return;
-          }
           if (activeSection !== 'presets') {
             setPresetsMenuOpen(true);
             openPresetsSection();
@@ -1632,9 +1591,6 @@ export default function App() {
         editingPresetId={editingPresetId}
         onSelectPresetToEdit={(presetId) => {
           openPresetsSection(presetId);
-          if (isMobileViewport) {
-            setMobileMenuOpen(false);
-          }
         }}
         onDuplicatePreset={handleDuplicatePreset}
         onDeletePreset={handleDeletePreset}
@@ -1647,78 +1603,34 @@ export default function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Compact Floating Glass Top Bar (small screens only; no brand/logo, centered page title) */}
-        <header className="sticky top-2.5 z-30 mx-3 mt-2.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-2xl border border-black/[0.09] bg-[#F7F8FA]/92 px-2.5 py-2 shadow-[0_4px_18px_rgba(0,0,0,0.06)] backdrop-blur-xl sm:hidden dark:border-white/[0.1] dark:bg-[#18181D]/92 dark:shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
-          <div className="justify-self-start">
-            <HoverHelpText side="bottom" description="Open navigation menu">
-              <button
-                type="button"
-                aria-label="Open menu"
-                aria-expanded={mobileMenuOpen}
-                onClick={() => setMobileMenuOpen(true)}
-                className="relative inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#EFF1F4] text-[#1D1D1F] transition-colors hover:bg-[#E3E6EB] dark:bg-[#2A2A33] dark:text-[#F5F5F7] dark:hover:bg-[#343440]"
-              >
-                <Menu className="h-4 w-4 shrink-0" />
-                {activeJobCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#007AFF] dark:bg-[#0A84FF]"
-                  />
-                )}
-              </button>
-            </HoverHelpText>
-          </div>
-
-          <h1 className="font-display truncate text-[15px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
-            {activeSection === 'download'
-              ? 'Downloads'
-              : activeSection === 'queue'
-                ? 'Queue'
-                : activeSection === 'presets'
-                  ? 'Presets'
+        <main className="relative mx-auto w-full max-w-[820px] flex-1 px-2.5 pt-2.5 pb-24 md:px-6 md:pt-11 md:pb-6">
+          {/* Lightweight Non-Sticky Mobile Header */}
+          <div className="mb-3 flex items-center justify-between px-0.5 md:hidden">
+            <h1 className="font-display truncate text-base font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]">
+              {activeSection === 'download'
+                ? 'Downloads'
+                : activeSection === 'queue'
+                  ? 'Queue'
                   : 'Settings'}
-          </h1>
-
-          <div className="justify-self-end">
-            {activeJobCount > 0 && activeSection !== 'queue' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPresetId(null);
-                  setActiveSection('queue');
-                }}
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-[#007AFF]/12 px-2.5 text-[11px] font-semibold tabular-nums text-[#007AFF] transition-colors hover:bg-[#007AFF]/20 dark:bg-[#0A84FF]/20 dark:text-[#66B2FF]"
-              >
-                <span>{activeJobCount} active</span>
-              </button>
-            )}
+            </h1>
+            <span className="shrink-0 text-[11px] font-medium text-[#8E8E93] dark:text-[#98989D]">
+              yt-dlp GUI
+            </span>
           </div>
-        </header>
 
-        <main className="relative mx-auto w-full max-w-[820px] flex-1 px-3 py-4 sm:px-6 sm:pt-11 sm:pb-6">
-          {effectiveCollapsed && !isMobileViewport && (
-            <div className="pointer-events-none absolute top-3.5 left-3 hidden items-baseline gap-1.5 font-display tracking-tight sm:left-6 sm:inline-flex">
-              <span className="text-[14px] font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">
-                yt-dlp GUI
-              </span>
-              <span className="text-[12px] font-medium text-[#8E8E93]">
-                by jaymin
-              </span>
-            </div>
-          )}
           {isOffline && (
             <div
               role="alert"
               aria-label="No internet connection"
-              className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#FF9500]/35 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:flex-row sm:items-center sm:justify-between dark:border-[#FF9F0A]/35 dark:bg-[#212128]"
+              className="mb-3.5 flex flex-col gap-2.5 rounded-xl border border-[#FF9500]/35 bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:p-4 dark:border-[#FF9F0A]/35 dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]"
             >
-              <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                 <SquircleIcon icon={WifiOff} color="#FF9500" />
                 <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  <p className="text-xs font-semibold text-[#1D1D1F] sm:text-[13px] dark:text-[#F5F5F7]">
                     No Internet Connection
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                  <p className="mt-0.5 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
                     You're offline. Reconnect to the internet to fetch links and download media.
                   </p>
                 </div>
@@ -1729,7 +1641,7 @@ export default function App() {
                   type="button"
                   disabled={checkingConnectivity}
                   onClick={() => void checkConnectivity(true, true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-[11px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap"
                 >
                   {checkingConnectivity ? (
                     <>
@@ -1750,15 +1662,15 @@ export default function App() {
             <div
               role="region"
               aria-label="yt-dlp update available"
-              className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#007AFF]/25 bg-white p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:flex-row sm:items-center sm:justify-between dark:border-[#0A84FF]/35 dark:bg-[#212128]"
+              className="mb-3.5 flex flex-col gap-2.5 rounded-xl border border-[#007AFF]/25 bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:p-4 dark:border-[#0A84FF]/35 dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]"
             >
-              <div className="flex items-start gap-3 min-w-0">
+              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
                 <SquircleIcon icon={ArrowUpCircle} color="#007AFF" />
                 <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                  <p className="text-xs font-semibold text-[#1D1D1F] sm:text-[13px] dark:text-[#F5F5F7]">
                     yt-dlp Update Available ({engineStatus.latestYtdlpVersion})
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                  <p className="mt-0.5 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
                     A new version of yt-dlp was released (you have {engineStatus.ytdlpVersion}). Would you like to update now?
                   </p>
                 </div>
@@ -1769,7 +1681,7 @@ export default function App() {
                   type="button"
                   disabled={updatingEngine || engineStatus.updating}
                   onClick={handleDismissUpdatePrompt}
-                  className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-50 dark:text-[#98989D] dark:hover:bg-white/[0.07] dark:hover:text-[#F5F5F7] whitespace-nowrap"
+                  className="inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-medium text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-50 sm:h-8 sm:px-3 sm:text-xs dark:text-[#98989D] dark:hover:bg-white/[0.07] dark:hover:text-[#F5F5F7] whitespace-nowrap"
                 >
                   Not Now
                 </button>
@@ -1777,7 +1689,7 @@ export default function App() {
                   type="button"
                   disabled={updatingEngine || engineStatus.updating}
                   onClick={() => void handleUpdateEngine()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:opacity-60 dark:bg-[#0A84FF] whitespace-nowrap"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:opacity-60 sm:h-8 sm:px-3.5 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap"
                 >
                   {updatingEngine || engineStatus.updating ? (
                     <>
@@ -1796,36 +1708,22 @@ export default function App() {
               urlInput={urlInput}
               onUrlInputChange={(val) => {
                 setUrlInput(val);
-                const trimmed = val.trim();
-                const normalized = isValidMediaLink(trimmed) ?? trimmed;
-                if (
-                  fetchedItems.length > 0 &&
-                  fetchedItems[0]?.sourceUrl !== normalized &&
-                  fetchedItems[0]?.webpageUrl !== normalized
-                ) {
-                  setFetchedItems([]);
-                }
-                if (inspectError) setInspectError(null);
-              }}
-              batchInput={batchInput}
-              onBatchInputChange={(val) => {
-                setBatchInput(val);
                 if (fetchedItems.length > 0) {
-                  setFetchedItems([]);
+                  const parsed = parseBatchLinks(val);
+                  const singleNormalized =
+                    parsed.validLinks.length === 1
+                      ? parsed.validLinks[0]
+                      : isValidMediaLink(val.trim()) ?? val.trim();
+                  const stillMatchesSingle =
+                    fetchedItems.length === 1 &&
+                    parsed.validLinks.length <= 1 &&
+                    (fetchedItems[0]?.sourceUrl === singleNormalized ||
+                      fetchedItems[0]?.webpageUrl === singleNormalized);
+                  if (!stillMatchesSingle) {
+                    setFetchedItems([]);
+                  }
                 }
                 if (inspectError) setInspectError(null);
-              }}
-              batchMode={batchMode}
-              onToggleBatchMode={(nextBatch) => {
-                if (nextBatch && !batchInput.trim() && urlInput.trim()) {
-                  setBatchInput(urlInput.trim());
-                } else if (!nextBatch && !urlInput.trim() && batchInput.trim()) {
-                  const firstValid = parseBatchLinks(batchInput).validLinks[0];
-                  if (firstValid) setUrlInput(firstValid);
-                }
-                setFetchedItems([]);
-                setInspectError(null);
-                setBatchMode(nextBatch);
               }}
               urlInputRef={urlInputRef}
               presets={allPresets}
@@ -1866,7 +1764,7 @@ export default function App() {
               editingPreset={editingPreset}
               editingPresetId={editingPresetId}
               isEditingBuiltInModified={isEditingBuiltInModified}
-              sidebarCollapsed={effectiveCollapsed}
+              sidebarCollapsed={isSmallViewport}
               onSelectPresetToEdit={(presetId) => openPresetsSection(presetId)}
               onDuplicatePreset={handleDuplicatePreset}
               onResetCustomSettings={handleResetDraftToPreset}
@@ -1914,7 +1812,8 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'settings' && (
+          {(activeSection === 'settings' ||
+            (isSmallViewport && activeSection === 'presets')) && (
             <SettingsView
               networkSettings={globalNetwork}
               onUpdateNetworkSettings={setGlobalNetwork}
@@ -1929,10 +1828,60 @@ export default function App() {
               onToggleAutoCheckUpdates={(enabled) => void handleToggleAutoCheckUpdates(enabled)}
               isDark={isDark}
               onSelectTheme={setIsDark}
+              isSmallViewport={isSmallViewport}
+              mobileTab={
+                activeSection === 'presets' ? 'presets' : mobileSettingsTab
+              }
+              onChangeMobileTab={(tab) => {
+                setMobileSettingsTab(tab);
+                setActiveSection('settings');
+                if (tab === 'presets' && editingPresetId === null) {
+                  setEditingPresetId(
+                    activePresetId !== CUSTOM_PRESET_ID ? activePresetId : null,
+                  );
+                }
+              }}
+              presetsProps={{
+                settings: editingPreset ? editingPreset.settings : draftSettings,
+                onUpdateSettings: handleUpdateSettingsOrEditingPreset,
+                activePresetId: activePreset.id,
+                activePresetName: activePreset.name,
+                isPresetModified,
+                presets: allPresets,
+                editingPreset,
+                editingPresetId,
+                isEditingBuiltInModified,
+                onSelectPresetToEdit: (presetId) => openPresetsSection(presetId),
+                onDuplicatePreset: handleDuplicatePreset,
+                onResetCustomSettings: handleResetDraftToPreset,
+                onRestoreDefaultPreset: handleRestoreDefaultPreset,
+                onUpdateEditingPresetMeta: handleUpdateEditingPresetMeta,
+                onDeleteEditingPreset: handleDeletePreset,
+                defaultDownloadDir:
+                  engineStatus?.activeDownloadDir || engineStatus?.defaultDownloadDir,
+                onPickSaveFolder: () => void handleChooseSaveFolder('preset'),
+              }}
             />
           )}
         </main>
       </div>
+
+      <MobileBottomNav
+        activeSection={activeSection}
+        onSelectSection={(sec) => {
+          if (sec === 'settings') {
+            if (activeSection === 'settings' && mobileSettingsTab === 'presets') {
+              setMobileSettingsTab('general');
+            }
+            setEditingPresetId(null);
+            setActiveSection('settings');
+          } else {
+            setEditingPresetId(null);
+            setActiveSection(sec);
+          }
+        }}
+        activeJobCount={activeJobCount}
+      />
 
       <FolderExplorerModal
         open={folderExplorerTarget !== null}
@@ -1952,10 +1901,10 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-2.5 text-xs font-medium shadow-lg backdrop-blur-md ${
+          className={`fixed bottom-20 left-3 right-3 z-50 rounded-xl border px-3.5 py-2 text-center text-xs font-medium shadow-lg backdrop-blur-md sm:left-auto sm:bottom-5 sm:right-5 sm:px-4 sm:py-2.5 sm:text-left ${
             toast.tone === 'error'
-              ? 'border-rose-500/30 bg-rose-50 text-rose-700 dark:bg-[#2A181D] dark:text-rose-200'
-              : 'border-black/[0.09] bg-white/95 text-[#1D1D1F] dark:border-white/[0.12] dark:bg-[#212128]/95 dark:text-[#F5F5F7]'
+              ? 'border-rose-500/30 bg-rose-50 text-rose-700 dark:border-[#FF453A]/30 dark:bg-[#28191C] dark:text-[#FFD6D3]'
+              : 'border-black/[0.09] bg-white/95 text-[#1D1D1F] dark:border-white/[0.1] dark:bg-[#1F1F23]/95 dark:text-[#F5F5F7]'
           }`}
         >
           {toast.message}

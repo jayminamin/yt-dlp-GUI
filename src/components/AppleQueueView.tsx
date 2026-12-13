@@ -139,66 +139,66 @@ export function AppleQueueView({
   const hasActiveFilters = filter !== 'all' || searchQuery.trim().length > 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5 sm:space-y-5">
       {/* Live Speed & Queue Summary Cards */}
-      <div className="grid grid-cols-3 divide-x divide-black/[0.07] rounded-2xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:divide-white/[0.08] dark:border-white/[0.11] dark:bg-[#212128]">
-        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
-          <div className="flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+      <div className="grid grid-cols-3 divide-x divide-black/[0.07] rounded-xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:rounded-2xl dark:divide-white/[0.08] dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
+        <div className="px-2.5 py-2 sm:px-4 sm:py-3.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <Activity className="h-3 w-3 text-[#007AFF] sm:h-3.5 sm:w-3.5 dark:text-[#409CFF]" />
             <HoverHelpText
               side="bottom"
               description="Combined transfer rate across all currently active downloads"
             >
-              <p className="text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
+              <p className="text-[10px] font-medium text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                 Live Speed
               </p>
             </HoverHelpText>
           </div>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#007AFF] sm:mt-1 sm:text-base dark:text-[#0A84FF]">
+          <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#007AFF] sm:mt-1 sm:text-base dark:text-[#409CFF]">
             {stats.liveSpeedLabel}
           </p>
         </div>
 
-        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
-          <div className="flex items-center gap-1.5">
-            <ArrowDownCircle className="h-3.5 w-3.5 text-[#5856D6]" />
+        <div className="px-2.5 py-2 sm:px-4 sm:py-3.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <ArrowDownCircle className="h-3 w-3 text-[#5856D6] sm:h-3.5 sm:w-3.5 dark:text-[#7D7AFF]" />
             <HoverHelpText
               side="bottom"
               description="Downloads currently queued, transferring, or merging streams"
             >
-              <p className="text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
+              <p className="text-[10px] font-medium text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                 In Progress
               </p>
             </HoverHelpText>
           </div>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#1D1D1F] sm:mt-1 sm:text-base dark:text-[#F5F5F7]">
+          <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#1D1D1F] sm:mt-1 sm:text-base dark:text-[#F5F5F7]">
             {stats.activeCount}
           </p>
         </div>
 
-        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3.5">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 text-[#248A3D] dark:text-[#30D158]" />
+        <div className="px-2.5 py-2 sm:px-4 sm:py-3.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
+            <CheckCircle2 className="h-3 w-3 text-[#248A3D] sm:h-3.5 sm:w-3.5 dark:text-[#30D158]" />
             <HoverHelpText
               side="bottom"
               align="right"
               description="Completed files saved and ready to view"
             >
-              <p className="text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
+              <p className="text-[10px] font-medium text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                 Completed
               </p>
             </HoverHelpText>
           </div>
-          <p className="mt-0.5 text-sm font-semibold tabular-nums text-[#248A3D] sm:mt-1 sm:text-base dark:text-[#30D158]">
+          <p className="mt-0.5 text-xs font-semibold tabular-nums text-[#248A3D] sm:mt-1 sm:text-base dark:text-[#30D158]">
             {stats.completedCount}
           </p>
         </div>
       </div>
 
       {/* Filter Dropdown, Search, Sort & Bulk Toolbar */}
-      <div className="rounded-2xl border border-black/[0.09] bg-white p-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:p-3 dark:border-white/[0.11] dark:bg-[#212128]">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+      <div className="rounded-xl border border-black/[0.09] bg-white p-2 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:rounded-2xl sm:p-3 dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 sm:flex-nowrap sm:gap-2">
             <AppleSelect
               ariaLabel="Filter downloads"
               value={filter}
@@ -210,22 +210,22 @@ export function AppleQueueView({
                 { value: 'completed', label: `Completed (${stats.completedCount})` },
                 { value: 'failed', label: `Failed (${stats.failedCount})` },
               ]}
-              className="w-[140px] shrink-0"
+              className="w-[108px] shrink-0 sm:w-[140px]"
             />
 
             <HoverHelpText
               description="Filter queue items by title, creator, or format"
-              className="min-w-[140px] flex-1"
+              className="min-w-[110px] flex-1 sm:min-w-[140px]"
             >
-              <div className="flex h-8 w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.11] dark:bg-[#131318] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181F]">
-                <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
+              <div className="flex h-7 w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 focus-within:border-[#007AFF] focus-within:bg-white sm:h-8 sm:px-2.5 dark:border-white/[0.1] dark:bg-[#141417] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
+                <Search className="h-3 w-3 shrink-0 text-[#8E8E93] sm:h-3.5 sm:w-3.5" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search queue..."
                   aria-label="Search queue"
-                  className="h-full min-w-0 flex-1 bg-transparent px-2 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none dark:text-[#F5F5F7]"
+                  className="h-full min-w-0 flex-1 bg-transparent px-1.5 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none sm:px-2 sm:text-xs dark:text-[#F5F5F7]"
                 />
                 {searchQuery && (
                   <button
@@ -252,12 +252,12 @@ export function AppleQueueView({
                 { value: 'title', label: 'Title (A–Z)' },
                 { value: 'progress', label: 'Progress' },
               ]}
-              className="w-[134px] shrink-0"
+              className="w-[108px] shrink-0 sm:w-[134px]"
             />
           </div>
 
           {((stats.failedCount > 0 && onRetryFailed) || hasFinished) && (
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto sm:gap-2">
               {stats.failedCount > 0 && onRetryFailed && (
                 <HoverHelpText
                   align="right"
@@ -271,9 +271,9 @@ export function AppleQueueView({
                     type="button"
                     disabled={isOffline}
                     onClick={onRetryFailed}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2.5 text-xs font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#007AFF]/25 bg-[#007AFF]/[0.08] px-2 text-[11px] font-medium text-[#007AFF] hover:bg-[#007AFF]/[0.14] disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs dark:border-[#0A84FF]/30 dark:bg-[#0A84FF]/15 dark:text-[#66B2FF] whitespace-nowrap shrink-0"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                     <span>Retry Failed</span>
                   </button>
                 </HoverHelpText>
@@ -287,9 +287,9 @@ export function AppleQueueView({
                   <button
                     type="button"
                     onClick={onClearFinished}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                     <span>Clear Done</span>
                   </button>
                 </HoverHelpText>
@@ -301,12 +301,12 @@ export function AppleQueueView({
 
       {/* Queue List or Empty State */}
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-black/[0.14] bg-white/85 px-6 py-14 text-center dark:border-white/[0.14] dark:bg-[#212128]/85">
-          <Download className="mx-auto h-8 w-8 text-[#8E8E93]" />
-          <p className="mt-3 text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+        <div className="rounded-xl border border-dashed border-black/[0.14] bg-white/85 px-4 py-10 text-center sm:rounded-2xl sm:px-6 sm:py-14 dark:border-white/[0.12] dark:bg-[#1F1F23]/85">
+          <Download className="mx-auto h-7 w-7 text-[#8E8E93] sm:h-8 sm:w-8" />
+          <p className="mt-2.5 text-[13px] font-semibold text-[#1D1D1F] sm:mt-3 sm:text-sm dark:text-[#F5F5F7]">
             {jobs.length === 0 ? 'Queue is empty' : 'No matching downloads'}
           </p>
-          <p className="mt-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
+          <p className="mt-1 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
             {jobs.length === 0
               ? 'Paste a media link in Downloads to start your first transfer.'
               : 'No items match the current filter or search text.'}
@@ -316,7 +316,7 @@ export function AppleQueueView({
               <button
                 type="button"
                 onClick={onGoToDownload}
-                className="mt-4 inline-flex h-9 items-center rounded-xl bg-[#007AFF] px-4 text-xs font-semibold text-white hover:bg-[#0066D6] dark:bg-[#0A84FF]"
+                className="mt-3.5 inline-flex h-8 items-center rounded-lg bg-[#007AFF] px-3.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:mt-4 sm:h-9 sm:rounded-xl sm:px-4 sm:text-xs dark:bg-[#0A84FF]"
               >
                 Go to Downloads
               </button>
@@ -330,7 +330,7 @@ export function AppleQueueView({
                     setFilter('all');
                     setSearchQuery('');
                   }}
-                  className="mt-4 inline-flex h-9 items-center rounded-xl border border-black/[0.11] bg-[#F2F3F6] px-4 text-xs font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742]"
+                  className="mt-3.5 inline-flex h-8 items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3.5 text-[11px] font-semibold text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:mt-4 sm:h-9 sm:rounded-xl sm:px-4 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
                 >
                   Reset Filters
                 </button>
@@ -380,11 +380,11 @@ export function AppleQueueView({
             return (
               <div
                 key={job.id}
-                className="p-3 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-black/[0.015] sm:p-4 dark:hover:bg-white/[0.02]"
+                className="p-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-black/[0.015] sm:p-4 sm:first:rounded-t-2xl sm:last:rounded-b-2xl dark:hover:bg-white/[0.02]"
               >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3.5">
-                  <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-3.5">
-                    <div className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-xl border border-black/[0.09] bg-[#E8EBF0] sm:w-28 dark:border-white/[0.1] dark:bg-[#131318]">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+                    <div className="relative aspect-video w-16 shrink-0 overflow-hidden rounded-lg border border-black/[0.09] bg-[#E8EBF0] sm:w-28 sm:rounded-xl dark:border-white/[0.1] dark:bg-[#141417]">
                       {job.thumbnail ? (
                         <img
                           src={job.thumbnail}
@@ -394,28 +394,28 @@ export function AppleQueueView({
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Film className="h-5 w-5 text-[#8E8E93]" />
+                          <Film className="h-4 w-4 text-[#8E8E93] sm:h-5 sm:w-5" />
                         </div>
                       )}
 
                       {job.status === 'downloading' && (
-                        <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums backdrop-blur-xs">
+                        <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-0.5 text-[9px] font-semibold text-white tabular-nums backdrop-blur-xs sm:bottom-1.5 sm:right-1.5 sm:px-1.5 sm:text-[10px]">
                           {Math.round(job.progress)}%
                         </span>
                       )}
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-0.5 sm:space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#1D1D1F] sm:text-sm dark:text-[#F5F5F7]">
                           {job.title}
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6E6E73] dark:text-[#98989D]">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#6E6E73] sm:gap-x-2 sm:gap-y-1 sm:text-xs dark:text-[#98989D]">
                         {job.author && (
                           <>
-                            <span className="max-w-[160px] truncate font-medium text-[#1D1D1F]/80 dark:text-[#F5F5F7]/80">
+                            <span className="max-w-[130px] truncate font-medium text-[#1D1D1F]/80 sm:max-w-[160px] dark:text-[#F5F5F7]/80">
                               {job.author}
                             </span>
                             <span>·</span>
@@ -423,15 +423,15 @@ export function AppleQueueView({
                         )}
                         <span>{job.qualitySummary}</span>
                         <span>·</span>
-                        <span className="inline-flex items-center gap-1 text-[11px]">
+                        <span className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px]">
                           <Clock className="h-3 w-3" />
                           {formatRelativeTime(job.completedAt ?? job.createdAt)}
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums sm:gap-x-2 sm:gap-y-1 sm:text-xs">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${statusBadge.className}`}
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold sm:text-[11px] ${statusBadge.className}`}
                         >
                           {job.status === 'completed' && (
                             <CheckCircle2 className="h-3 w-3" />
@@ -447,7 +447,7 @@ export function AppleQueueView({
                         </span>
 
                         {job.status === 'downloading' && (
-                          <span className="text-[11px] tabular-nums text-[#6E6E73] dark:text-[#98989D]">
+                          <span className="text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                             {job.speed ? `${job.speed}` : ''}
                             {job.eta ? ` · ETA ${job.eta}` : ''}
                             {job.downloadedSize
@@ -461,7 +461,7 @@ export function AppleQueueView({
                         )}
 
                         {job.status === 'completed' && (
-                          <span className="text-[11px] tabular-nums text-[#6E6E73] dark:text-[#98989D]">
+                          <span className="text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                             {job.fileSize && job.fileSize !== '—'
                               ? job.fileSize
                               : 'Saved'}
@@ -470,7 +470,7 @@ export function AppleQueueView({
                       </div>
 
                       {job.errorMessage && (
-                        <p className="mt-1 rounded-lg bg-[#D70015]/[0.07] px-2.5 py-1.5 text-xs text-[#D70015] dark:bg-[#FF453A]/15 dark:text-[#FF6961]">
+                        <p className="mt-1 rounded-lg bg-[#D70015]/[0.07] px-2 py-1 text-[11px] text-[#D70015] sm:px-2.5 sm:py-1.5 sm:text-xs dark:bg-[#FF453A]/15 dark:text-[#FF6961]">
                           {job.errorMessage}
                         </p>
                       )}
@@ -490,9 +490,9 @@ export function AppleQueueView({
                             onClick={() =>
                               window.mediaforgeDesktop?.showInFolder(job.localFilePath!)
                             }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3 text-xs font-semibold text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
+                            <FolderOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                             <span>Open Folder</span>
                           </button>
                         </HoverHelpText>
@@ -504,9 +504,9 @@ export function AppleQueueView({
                           <a
                             href={`/api/jobs/${encodeURIComponent(job.id)}/file`}
                             download={job.outputFileName ?? undefined}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3 text-xs font-semibold text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                           >
-                            <Download className="h-3.5 w-3.5" />
+                            <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                             <span>Save File</span>
                           </a>
                         </HoverHelpText>
@@ -520,9 +520,9 @@ export function AppleQueueView({
                         <button
                           type="button"
                           onClick={() => onCancelJob(job.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <X className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                           <span>Cancel</span>
                         </button>
                       </HoverHelpText>
@@ -541,9 +541,9 @@ export function AppleQueueView({
                           type="button"
                           disabled={isOffline}
                           onClick={() => onRetryJob(job.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-3 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
+                          <RotateCcw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                           <span>Retry</span>
                         </button>
                       </HoverHelpText>
@@ -558,9 +558,9 @@ export function AppleQueueView({
                           type="button"
                           onClick={() => onRemoveJob(job.id)}
                           aria-label={`Remove ${job.title}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#8E8E93] hover:bg-black/[0.05] hover:text-[#D70015] dark:hover:bg-white/[0.08] dark:hover:text-[#FF453A]"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#8E8E93] hover:bg-black/[0.05] hover:text-[#D70015] sm:h-8 sm:w-8 dark:hover:bg-white/[0.08] dark:hover:text-[#FF453A]"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         </button>
                       </HoverHelpText>
                     )}

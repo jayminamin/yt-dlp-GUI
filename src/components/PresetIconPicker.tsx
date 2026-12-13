@@ -203,7 +203,7 @@ export function PresetIconSelector({
         icon: opt.Icon,
         iconColor: selectedColor,
       }))}
-      className="w-36 sm:w-56"
+      className="w-32 sm:w-56"
     />
   );
 }
@@ -251,7 +251,7 @@ export function PresetColorSelector({
                 onClick={() => onSelectColor(c.hex)}
                 className={`relative inline-flex h-6 w-6 items-center justify-center rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
                   active
-                    ? 'scale-110 ring-2 ring-[#1D1D1F] ring-offset-2 ring-offset-white dark:ring-[#F5F5F7] dark:ring-offset-[#212128]'
+                    ? 'scale-110 ring-2 ring-[#1D1D1F] ring-offset-2 ring-offset-white dark:ring-[#F5F5F7] dark:ring-offset-[#1F1F23]'
                     : 'hover:scale-105'
                 }`}
                 style={{
@@ -279,8 +279,8 @@ export function PresetColorSelector({
             onClick={() => setCustomStudioOpen((prev) => !prev)}
             className={`relative inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border transition-transform duration-150 ${
               customStudioOpen || isCustomColor
-                ? 'scale-110 border-transparent ring-2 ring-[#1D1D1F] ring-offset-2 ring-offset-white dark:ring-[#F5F5F7] dark:ring-offset-[#212128]'
-                : 'border-black/[0.12] bg-[#F2F3F6] text-[#6E6E73] hover:scale-105 hover:text-[#1D1D1F] dark:border-white/[0.14] dark:bg-[#2C2C35] dark:text-[#A1A1AA] dark:hover:text-[#F5F5F7]'
+                ? 'scale-110 border-transparent ring-2 ring-[#1D1D1F] ring-offset-2 ring-offset-white dark:ring-[#F5F5F7] dark:ring-offset-[#1F1F23]'
+                : 'border-black/[0.12] bg-[#F2F3F6] text-[#6E6E73] hover:scale-105 hover:text-[#1D1D1F] dark:border-white/[0.12] dark:bg-[#2A2A2F] dark:text-[#A1A1AA] dark:hover:text-[#F5F5F7]'
             }`}
             style={
               customStudioOpen || isCustomColor
@@ -297,7 +297,7 @@ export function PresetColorSelector({
       </div>
 
       {customStudioOpen && (
-        <div className="w-full max-w-[290px] space-y-2.5 rounded-xl border border-black/[0.09] bg-[#F2F3F6] p-3 dark:border-white/[0.1] dark:bg-[#18181D]">
+        <div className="w-full max-w-[290px] space-y-2.5 rounded-xl border border-black/[0.09] bg-[#F2F3F6] p-3 dark:border-white/[0.09] dark:bg-[#17171A]">
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
               <span>Hue</span>
@@ -363,7 +363,7 @@ export function PresetColorSelector({
                 }
               }}
               placeholder="#007AFF"
-              className="h-7 w-24 rounded-lg border border-black/[0.11] bg-white px-2 text-[11px] font-medium tabular-nums text-[#1D1D1F] focus:border-[#007AFF] focus:outline-none dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF]"
+              className="h-7 w-24 rounded-lg border border-black/[0.11] bg-white px-2 text-[11px] font-medium tabular-nums text-[#1D1D1F] focus:border-[#007AFF] focus:outline-none dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF]"
             />
           </div>
         </div>

@@ -7,13 +7,10 @@ import {
   ListVideo,
   Loader2,
   Minus,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Settings,
   SlidersHorizontal,
   Trash2,
-  X,
 } from 'lucide-react';
 import type { EngineStatus, PresetProfile } from '../../shared/types';
 import { HoverHelpText, SquircleIcon } from './AppleControls';
@@ -24,11 +21,6 @@ export type AppleNavSection = 'download' | 'presets' | 'queue' | 'settings';
 interface AppleSidebarProps {
   activeSection: AppleNavSection;
   onSelectSection: (section: AppleNavSection) => void;
-  collapsed: boolean;
-  canExpand?: boolean;
-  mobileDrawerOpen?: boolean;
-  onCloseMobileDrawer?: () => void;
-  onToggleCollapsed: () => void;
   presetsMenuOpen: boolean;
   onTogglePresetsMenu: () => void;
   presets: PresetProfile[];
@@ -48,11 +40,6 @@ interface AppleSidebarProps {
 export function AppleSidebar({
   activeSection,
   onSelectSection,
-  collapsed,
-  canExpand = true,
-  mobileDrawerOpen = false,
-  onCloseMobileDrawer,
-  onToggleCollapsed,
   presetsMenuOpen,
   onTogglePresetsMenu,
   presets,
@@ -68,7 +55,7 @@ export function AppleSidebar({
   onInstallEngine,
   onUpdateEngine,
 }: AppleSidebarProps) {
-  const isCollapsed = mobileDrawerOpen ? false : collapsed;
+  const isCollapsed = false;
   const isInstalling = Boolean(installingEngine || engineStatus?.installing);
   const isUpdating = Boolean(updatingEngine || engineStatus?.updating);
 
@@ -90,83 +77,25 @@ export function AppleSidebar({
     : 'block max-w-[160px] overflow-hidden opacity-100 transition-[max-width,opacity] duration-200';
 
   return (
-    <>
-      {mobileDrawerOpen && (
-        <div
-          aria-hidden="true"
-          onClick={onCloseMobileDrawer}
-          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-xs sm:hidden"
-        />
-      )}
-
-      <aside
-        aria-label="Primary sidebar"
-        className={`${
-          mobileDrawerOpen
-            ? 'fixed inset-y-2 left-2 z-50 flex w-[280px] p-4'
-            : `hidden sm:sticky sm:top-3 sm:z-30 sm:my-3 sm:ml-3 sm:flex sm:h-[calc(100vh-1.5rem)] ${
-                isCollapsed ? 'sm:w-[72px] sm:p-4' : 'sm:w-[280px] sm:p-4'
-              }`
-        } shrink-0 flex-col justify-between overflow-y-auto rounded-2xl border border-black/[0.09] bg-[#F7F8FA]/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.09] dark:bg-[#18181D]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] ${
-          typeof window !== 'undefined' &&
-          window.mediaforgeDesktop?.platform === 'darwin'
-            ? 'sm:pt-9'
-            : ''
-        }`}
-      >
-        <div className="space-y-4">
-          {/* Top Title + Collapse/Close Control (hidden when locked collapsed on compact screens) */}
-          {(!isCollapsed || canExpand || mobileDrawerOpen) && (
-            <div
-              className={`flex h-10 items-center ${
-                isCollapsed ? 'justify-center' : 'justify-between'
-              }`}
-            >
-              {!isCollapsed && (
-                <span className="inline-flex min-w-0 items-baseline gap-2 pl-2 font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap truncate">
-                  <span>yt-dlp GUI</span>
-                  <span className="text-[13px] font-medium text-[#8E8E93] dark:text-[#8E8E93]">
-                    by jaymin
-                  </span>
-                </span>
-              )}
-
-              {mobileDrawerOpen ? (
-                <button
-                  type="button"
-                  onClick={onCloseMobileDrawer}
-                  aria-label="Close menu"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#6E6E73] transition-colors hover:bg-black/[0.05] hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] dark:text-[#98989D] dark:hover:bg-white/[0.08] dark:hover:text-[#F5F5F7]"
-                >
-                  <X className="h-[18px] w-[18px]" />
-                </button>
-              ) : (
-                canExpand && (
-                  <HoverHelpText
-                    side="right"
-                    description={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  >
-                    <button
-                      type="button"
-                      onClick={onToggleCollapsed}
-                      aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                      className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
-                        isCollapsed
-                          ? 'bg-[#007AFF]/[0.1] text-[#007AFF] hover:bg-[#007AFF]/[0.16] dark:bg-[#0A84FF]/[0.16] dark:text-[#66B2FF] dark:hover:bg-[#0A84FF]/[0.24]'
-                          : 'text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.08] dark:hover:text-[#F5F5F7]'
-                      }`}
-                    >
-                      {isCollapsed ? (
-                        <PanelLeftOpen className="h-[18px] w-[18px]" />
-                      ) : (
-                        <PanelLeftClose className="h-[18px] w-[18px]" />
-                      )}
-                    </button>
-                  </HoverHelpText>
-                )
-              )}
-            </div>
-          )}
+    <aside
+      aria-label="Primary sidebar"
+      className={`hidden md:sticky md:top-3 md:z-30 md:my-3 md:ml-3 md:flex md:h-[calc(100vh-1.5rem)] md:w-[280px] md:p-4 shrink-0 flex-col justify-between overflow-y-auto rounded-2xl border border-black/[0.09] bg-[#F7F8FA]/95 backdrop-blur-xl shadow-[0_6px_28px_rgba(0,0,0,0.06)] transition-[width,padding] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#18181B]/95 dark:shadow-[0_10px_32px_rgba(0,0,0,0.5)] ${
+        typeof window !== 'undefined' &&
+        window.mediaforgeDesktop?.platform === 'darwin'
+          ? 'md:pt-9'
+          : ''
+      }`}
+    >
+      <div className="space-y-4">
+        {/* Top Title */}
+        <div className="flex h-10 items-center justify-between">
+          <span className="inline-flex min-w-0 items-baseline gap-2 pl-2 font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] whitespace-nowrap truncate">
+            <span>yt-dlp GUI</span>
+            <span className="text-[13px] font-medium text-[#8E8E93] dark:text-[#98989D]">
+              by jaymin
+            </span>
+          </span>
+        </div>
 
         {/* Main Navigation: 1. Downloads, 2. Queue, 3. Presets (with dropdown) */}
         <nav className="flex flex-col gap-1.5" aria-label="Main navigation">
@@ -210,7 +139,7 @@ export function AppleSidebar({
                       className={`block absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ${
                         isQueueActive
                           ? 'bg-white ring-[#007AFF] dark:ring-[#0A84FF]'
-                          : 'bg-[#007AFF] ring-[#F7F8FA] dark:bg-[#0A84FF] dark:ring-[#18181D]'
+                          : 'bg-[#007AFF] ring-[#F7F8FA] dark:bg-[#0A84FF] dark:ring-[#18181B]'
                       }`}
                     />
                   )}
@@ -282,7 +211,7 @@ export function AppleSidebar({
                     onClick={() => onSelectPresetToEdit(null)}
                     className={`flex h-9 w-full shrink-0 items-center justify-between gap-2 rounded-xl px-2 text-left text-xs transition-colors whitespace-nowrap ${
                       isPresetsActive && editingPresetId === null
-                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2A2A33] dark:text-[#F5F5F7]'
+                        ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#28282E] dark:text-[#F5F5F7]'
                         : 'font-medium text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.06] dark:hover:text-[#F5F5F7]'
                     }`}
                   >
@@ -310,7 +239,7 @@ export function AppleSidebar({
                       key={preset.id}
                       className={`group flex h-9 w-full shrink-0 items-center justify-between gap-1 rounded-xl px-2 text-xs transition-colors ${
                         isEditingThis
-                          ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#2A2A33] dark:text-[#F5F5F7]'
+                          ? 'bg-white font-semibold text-[#1D1D1F] shadow-xs dark:bg-[#28282E] dark:text-[#F5F5F7]'
                           : 'font-medium text-[#6E6E73] hover:bg-black/[0.04] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:bg-white/[0.06] dark:hover:text-[#F5F5F7]'
                       }`}
                     >
@@ -457,6 +386,5 @@ export function AppleSidebar({
         </HoverHelpText>
       </div>
     </aside>
-    </>
   );
 }

@@ -52,17 +52,17 @@ export function SupportedSitesFooter() {
   }, [extractors, query]);
 
   return (
-    <footer className="mt-8 border-t border-black/[0.07] pt-5 dark:border-white/[0.08]">
+    <footer className="mt-5 border-t border-black/[0.07] pt-4 sm:mt-8 sm:pt-5 dark:border-white/[0.08]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
+        <div className="flex items-center gap-1.5 text-[11px] text-[#6E6E73] sm:gap-2 sm:text-xs dark:text-[#98989D]">
           <span className="font-medium text-[#3A3A3C] dark:text-[#D1D1D6]">
             Supported Sites
           </span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">
             {fromEngine
-              ? `${extractors.length.toLocaleString()} platforms supported`
-              : '1,000+ platforms supported'}
+              ? `${extractors.length.toLocaleString()} platforms`
+              : '1,000+ platforms'}
           </span>
         </div>
 
@@ -73,7 +73,7 @@ export function SupportedSitesFooter() {
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6E6E73] transition-colors hover:text-[#1D1D1F] sm:text-xs dark:text-[#98989D] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
           >
             <span>{expanded ? 'Hide full list' : 'View all'}</span>
             {expanded ? (
@@ -86,13 +86,13 @@ export function SupportedSitesFooter() {
       </div>
 
       {/* Quiet Informational Site List (1 full row on wide screens, 2 full rows of 3 on narrow screens) */}
-      <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-2.5 md:flex md:items-center md:justify-between md:gap-x-4">
+      <div className="mt-2.5 grid grid-cols-3 gap-x-2 gap-y-2 sm:mt-3 sm:gap-x-3 sm:gap-y-2.5 md:flex md:items-center md:justify-between md:gap-x-4">
         {FEATURED_SITES.map((site) => (
           <div
             key={site.id}
-            className="inline-flex min-w-0 items-center gap-1.5 text-xs text-[#6E6E73] dark:text-[#98989D]"
+            className="inline-flex min-w-0 items-center gap-1 text-[11px] text-[#6E6E73] sm:gap-1.5 sm:text-xs dark:text-[#98989D]"
           >
-            <span className="inline-flex shrink-0 scale-[0.82] opacity-85">
+            <span className="inline-flex shrink-0 scale-[0.75] opacity-85 sm:scale-[0.82]">
               {site.renderIcon()}
             </span>
             <span className="truncate">{site.name}</span>
@@ -101,12 +101,12 @@ export function SupportedSitesFooter() {
       </div>
 
       {expanded && (
-        <div className="mt-4 rounded-xl border border-black/[0.09] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:border-white/[0.11] dark:bg-[#212128]">
+        <div className="mt-3 rounded-xl border border-black/[0.09] bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:mt-4 sm:p-3.5 dark:border-white/[0.09] dark:bg-[#1F1F23]">
           <HoverHelpText
             description="Search supported sites by platform or domain name"
             className="w-full"
           >
-            <div className="flex w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.11] dark:bg-[#131318] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181F]">
+            <div className="flex w-full items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 focus-within:border-[#007AFF] focus-within:bg-white dark:border-white/[0.1] dark:bg-[#141417] dark:focus-within:border-[#0A84FF] dark:focus-within:bg-[#18181C]">
               <Search className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
               <input
                 type="text"
@@ -114,7 +114,7 @@ export function SupportedSitesFooter() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={`Search ${extractors.length > 0 ? extractors.length.toLocaleString() : '1,000+'} supported sites...`}
                 aria-label="Search supported sites"
-                className="h-8 min-w-0 flex-1 bg-transparent px-2 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none dark:text-[#F5F5F7]"
+                className="h-7 min-w-0 flex-1 bg-transparent px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none sm:h-8 sm:text-xs dark:text-[#F5F5F7]"
               />
               {query && (
                 <HoverHelpText align="right" description="Clear site search">
@@ -141,35 +141,35 @@ export function SupportedSitesFooter() {
               ))}
             </div>
           ) : !fromEngine ? (
-            <p className="mt-3 text-xs text-[#6E6E73] dark:text-[#98989D]">
+            <p className="mt-3 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
               Install the Video Engine in Settings to browse the full live list of supported sites.
             </p>
           ) : filteredExtractors.length === 0 ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E6E73] dark:text-[#98989D]">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
               <span>No sites matched &ldquo;{query}&rdquo;.</span>
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="font-medium text-[#007AFF] hover:underline dark:text-[#0A84FF]"
+                className="font-medium text-[#007AFF] hover:underline dark:text-[#409CFF]"
               >
                 Clear search
               </button>
             </div>
           ) : (
             <div className="mt-3">
-              <div className="max-h-60 overflow-y-auto pr-1">
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3 md:grid-cols-4">
+              <div className="max-h-52 overflow-y-auto pr-1 sm:max-h-60">
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-3 sm:text-xs md:grid-cols-4">
                   {filteredExtractors.map((name, idx) => (
                     <div
                       key={`${name}-${idx}`}
-                      className="truncate py-0.5 text-xs text-[#6E6E73] dark:text-[#98989D]"
+                      className="truncate py-0.5 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]"
                     >
                       {name}
                     </div>
                   ))}
                 </div>
               </div>
-              <p className="mt-2.5 border-t border-black/[0.06] pt-2 text-[11px] text-[#8E8E93] tabular-nums dark:border-white/[0.07]">
+              <p className="mt-2.5 border-t border-black/[0.06] pt-2 text-[10.5px] text-[#8E8E93] tabular-nums sm:text-[11px] dark:border-white/[0.07]">
                 {query.trim()
                   ? `${filteredExtractors.length.toLocaleString()} of ${extractors.length.toLocaleString()} sites matching "${query.trim()}"`
                   : `${extractors.length.toLocaleString()} supported sites`}

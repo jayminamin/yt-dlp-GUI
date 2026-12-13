@@ -49,7 +49,7 @@ export const FEATURED_SITES: FeaturedSiteItem[] = [
     category: 'Short Video & Audio',
     renderIcon: () => (
       <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#111114" />
+        <rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="#161618" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
         <path
           d="M14.2 6.2c.6 1.5 1.7 2.4 3.2 2.6v2.2c-1.2-.05-2.3-.44-3.2-1.1v4.7a4.3 4.3 0 1 1-4.3-4.3c.35 0 .68.04 1 .12v2.3a2.05 2.05 0 1 0 1.1 1.88V6.2h2.2Z"
           fill="#25F4EE"
@@ -74,7 +74,7 @@ export const FEATURED_SITES: FeaturedSiteItem[] = [
     category: 'Videos & Spaces',
     renderIcon: () => (
       <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-        <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#111114" />
+        <rect x="2.5" y="2.5" width="19" height="19" rx="5" fill="#161618" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
         <path
           d="M13.3 10.9 17.9 5.6h-1.1l-4 4.6-3.2-4.6H5.9l4.8 7-4.8 5.6H7l4.2-4.9 3.4 4.9h3.7l-5-7.3Zm-1.5 1.7-.5-.7L7.4 6.4h1.7l3.2 4.5.5.7 4.1 5.9h-1.7l-3.4-4.9Z"
           fill="#FFFFFF"

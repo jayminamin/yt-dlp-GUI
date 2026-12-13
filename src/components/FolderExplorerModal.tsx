@@ -123,8 +123,8 @@ export function FolderExplorerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-2xl dark:border-white/[0.13] dark:bg-[#212128]">
-        <div className="flex items-center justify-between border-b border-black/[0.08] px-4 py-3.5 dark:border-white/[0.09]">
+      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-2xl dark:border-white/[0.1] dark:bg-[#1F1F23]">
+        <div className="flex items-center justify-between border-b border-black/[0.08] px-4 py-3.5 dark:border-white/[0.08]">
           <h2
             id="mf-folder-explorer-title"
             className="text-sm font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]"
@@ -142,14 +142,14 @@ export function FolderExplorerModal({
         </div>
 
         {/* Navigation / Breadcrumbs */}
-        <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6] px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#15151A]">
+        <div className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6] px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#17171A]">
           <HoverHelpText side="bottom" description="Go up one folder">
             <button
               type="button"
               disabled={!listing?.parentDir || loading}
               onClick={() => listing?.parentDir && void loadDir(listing.parentDir)}
               aria-label="Go to parent folder"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#E8E8ED] disabled:opacity-40 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#E8E8ED] disabled:opacity-40 dark:border-white/[0.1] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
             >
               <ArrowUp className="h-3.5 w-3.5" />
             </button>
@@ -161,9 +161,9 @@ export function FolderExplorerModal({
               disabled={loading || currentDir === homeDir}
               onClick={() => homeDir && void loadDir(homeDir)}
               aria-label="Go to home folder"
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 text-xs font-medium text-[#1D1D1F] hover:bg-[#E8E8ED] disabled:opacity-50 dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 text-xs font-medium text-[#1D1D1F] hover:bg-[#E8E8ED] disabled:opacity-50 dark:border-white/[0.1] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
             >
-              <Home className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#0A84FF]" />
+              <Home className="h-3.5 w-3.5 text-[#007AFF] dark:text-[#409CFF]" />
               <span>Home</span>
             </button>
           </HoverHelpText>
@@ -196,7 +196,7 @@ export function FolderExplorerModal({
               type="button"
               onClick={() => setCreatingFolder((prev) => !prev)}
               aria-label="Create new folder"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2C2C32] dark:text-[#F5F5F7] dark:hover:bg-[#36363E]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-[#E8E8ED] dark:border-white/[0.1] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
             >
               <FolderPlus className="h-3.5 w-3.5" />
             </button>
@@ -206,7 +206,7 @@ export function FolderExplorerModal({
         {creatingFolder && (
           <form
             onSubmit={(e) => void handleCreateSubfolder(e)}
-            className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6]/65 px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#18181D]/70"
+            className="flex items-center gap-2 border-b border-black/[0.07] bg-[#F2F3F6]/65 px-4 py-2.5 dark:border-white/[0.08] dark:bg-[#18181B]/80"
           >
             <HoverHelpText
               side="bottom"
@@ -220,7 +220,7 @@ export function FolderExplorerModal({
                 onChange={(e) => setNewFolderName(e.target.value)}
                 placeholder="New folder name..."
                 aria-label="New folder name"
-                className="h-8 w-full min-w-0 rounded-lg border border-black/[0.11] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]"
+                className="h-8 w-full min-w-0 rounded-lg border border-black/[0.11] bg-white px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
               />
             </HoverHelpText>
             <button
@@ -272,7 +272,7 @@ export function FolderExplorerModal({
                     className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-black/[0.045] dark:hover:bg-white/[0.06]"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Folder className="h-4 w-4 shrink-0 text-[#007AFF] dark:text-[#0A84FF]" />
+                      <Folder className="h-4 w-4 shrink-0 text-[#007AFF] dark:text-[#409CFF]" />
                       <span className="truncate text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
                         {folder.name}
                       </span>

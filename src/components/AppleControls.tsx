@@ -28,15 +28,15 @@ export function AppleSwitch({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-[26px] w-[46px] shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] ${
+      className={`relative inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007AFF] sm:h-[26px] sm:w-[46px] ${
         checked
           ? 'bg-[#34C759]'
           : 'bg-black/15 dark:bg-white/15'
       }`}
     >
       <span
-        className={`inline-block h-[22px] w-[22px] transform rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.28)] transition-transform duration-150 ${
-          checked ? 'translate-x-[22px]' : 'translate-x-[2px]'
+        className={`inline-block h-[18px] w-[18px] transform rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.28)] transition-transform duration-150 sm:h-[22px] sm:w-[22px] ${
+          checked ? 'translate-x-[18px] sm:translate-x-[22px]' : 'translate-x-[2px]'
         }`}
       />
     </button>
@@ -54,12 +54,16 @@ export function SquircleIcon({
 }) {
   const dim =
     size === 'lg'
-      ? 'h-11 w-11 rounded-[12px]'
+      ? 'h-9 w-9 rounded-[10px] sm:h-11 sm:w-11 sm:rounded-[12px]'
       : size === 'sm'
         ? 'h-6 w-6 rounded-[6px]'
-        : 'h-7 w-7 rounded-[7px]';
+        : 'h-6 w-6 rounded-[6px] sm:h-7 sm:w-7 sm:rounded-[7px]';
   const iconDim =
-    size === 'lg' ? 'h-5 w-5' : size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4';
+    size === 'lg'
+      ? 'h-4 w-4 sm:h-5 sm:w-5'
+      : size === 'sm'
+        ? 'h-3.5 w-3.5'
+        : 'h-3.5 w-3.5 sm:h-4 sm:w-4';
   return (
     <span
       className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden text-white shadow-[0_1px_2px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.28)] ${dim}`}
@@ -250,7 +254,7 @@ export function HoverHelpText({
               left: pos ? pos.left : -9999,
               opacity: pos ? 1 : 0,
             }}
-            className="pointer-events-none z-[120] w-max max-w-[260px] whitespace-normal rounded-xl border border-black/[0.12] bg-white px-3 py-2 text-left text-[11.5px] font-normal leading-relaxed text-[#3A3A3C] shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.08)] dark:border-white/[0.16] dark:bg-[#2A2A33] dark:text-[#E5E5EA] dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
+            className="pointer-events-none z-[120] w-max max-w-[260px] whitespace-normal rounded-xl border border-black/[0.12] bg-white px-3 py-2 text-left text-[11.5px] font-normal leading-relaxed text-[#3A3A3C] shadow-[0_12px_32px_rgba(0,0,0,0.16),0_2px_6px_rgba(0,0,0,0.08)] dark:border-white/[0.14] dark:bg-[#28282E] dark:text-[#E5E5EA] dark:shadow-[0_14px_36px_rgba(0,0,0,0.65)]"
           >
             <span>{description}</span>
             {pos && (
@@ -261,7 +265,7 @@ export function HoverHelpText({
                     ? { top: pos.arrowOffset, transform: 'translateY(-50%) rotate(45deg)' }
                     : { left: pos.arrowOffset, transform: 'translateX(-50%) rotate(45deg)' }
                 }
-                className={`absolute h-2.5 w-2.5 bg-white dark:bg-[#2A2A33] border-black/[0.12] dark:border-white/[0.16] ${
+                className={`absolute h-2.5 w-2.5 bg-white dark:bg-[#28282E] border-black/[0.12] dark:border-white/[0.14] ${
                   pos.resolvedSide === 'right'
                     ? '-left-[5px] border-l border-b'
                     : pos.resolvedSide === 'bottom'
@@ -446,12 +450,12 @@ export function AppleSelect({
       onClick={() => {
         if (!disabled) setOpen((prev) => !prev);
       }}
-      className={`inline-flex h-8 items-center justify-between gap-2 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-left text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] focus-visible:border-[#007AFF] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] dark:focus-visible:border-[#0A84FF] ${className}`}
+      className={`inline-flex h-7 items-center justify-between gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-left text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] focus-visible:border-[#007AFF] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 sm:h-8 sm:gap-2 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] dark:focus-visible:border-[#0A84FF] ${className}`}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
         {SelectedIcon && (
           <SelectedIcon
-            className="h-3.5 w-3.5 shrink-0"
+            className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5"
             style={
               selectedOption?.iconColor
                 ? { color: selectedOption.iconColor }
@@ -462,7 +466,7 @@ export function AppleSelect({
         <span className="min-w-0 flex-1 truncate">{selectedLabel}</span>
       </span>
       <ChevronDown
-        className={`h-3.5 w-3.5 shrink-0 text-[#8E8E93] transition-transform duration-150 ${
+        className={`h-3 w-3 shrink-0 text-[#8E8E93] transition-transform duration-150 sm:h-3.5 sm:w-3.5 ${
           open ? 'rotate-180' : ''
         }`}
       />
@@ -497,7 +501,7 @@ export function AppleSelect({
               maxWidth: 'calc(100vw - 24px)',
               transform: coords.flipUp ? 'translateY(-100%)' : undefined,
             }}
-            className="z-[90] max-h-64 overflow-y-auto rounded-xl border border-black/[0.1] bg-white/98 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.14)] backdrop-blur-xl dark:border-white/[0.14] dark:bg-[#272730]/98 dark:shadow-[0_16px_40px_rgba(0,0,0,0.6)]"
+            className="z-[90] max-h-64 overflow-y-auto rounded-xl border border-black/[0.1] bg-white/98 p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.14)] backdrop-blur-xl dark:border-white/[0.12] dark:bg-[#25252A]/98 dark:shadow-[0_16px_40px_rgba(0,0,0,0.65)]"
           >
             {options && options.length > 0 && (
               <div className="space-y-0.5">{options.map(renderOption)}</div>
@@ -536,17 +540,17 @@ export function GroupedCard({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5 sm:space-y-2">
       {title && (
-        <h2 className="px-3 text-xs font-semibold text-[#6E6E73] dark:text-[#98989D]">
+        <h2 className="px-2.5 text-[11px] font-semibold text-[#6E6E73] sm:px-3 sm:text-xs dark:text-[#98989D]">
           {title}
         </h2>
       )}
-      <div className="divide-y divide-black/[0.07] rounded-2xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] dark:divide-white/[0.08] dark:border-white/[0.11] dark:bg-[#212128]">
+      <div className="divide-y divide-black/[0.07] rounded-xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:rounded-2xl dark:divide-white/[0.08] dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
         {children}
       </div>
       {footer && (
-        <p className="px-3 text-xs leading-relaxed text-[#6E6E73] dark:text-[#98989D]">
+        <p className="px-2.5 text-[11px] leading-relaxed text-[#6E6E73] sm:px-3 sm:text-xs dark:text-[#98989D]">
           {footer}
         </p>
       )}
@@ -573,17 +577,17 @@ export function SettingRow({
 }) {
   return (
     <div
-      className={`relative flex px-3.5 py-3 transition-colors first:rounded-t-2xl last:rounded-b-2xl hover:bg-black/[0.015] sm:px-4 sm:py-3.5 dark:hover:bg-white/[0.02] ${
+      className={`relative flex px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-black/[0.015] sm:px-4 sm:py-3.5 sm:first:rounded-t-2xl sm:last:rounded-b-2xl dark:hover:bg-white/[0.02] ${
         stackOnMobile
-          ? 'flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'
-          : 'flex-row items-center justify-between gap-3'
+          ? 'flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
+          : 'flex-row items-center justify-between gap-2.5 sm:gap-3'
       }`}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         {icon && iconColor && <SquircleIcon icon={icon} color={iconColor} />}
         <div className="min-w-0 flex-1">
           <HoverHelpText description={description}>
-            <p className="text-[13px] font-medium leading-snug text-[#1D1D1F] sm:text-sm dark:text-[#F5F5F7]">
+            <p className="text-xs font-medium leading-snug text-[#1D1D1F] sm:text-sm dark:text-[#F5F5F7]">
               {title}
             </p>
           </HoverHelpText>
@@ -594,7 +598,7 @@ export function SettingRow({
         className={`flex min-w-0 items-center justify-end gap-2 ${
           stackOnMobile
             ? 'w-full sm:w-auto sm:shrink-0'
-            : 'max-w-[56%] shrink-0 sm:max-w-none'
+            : 'max-w-[54%] shrink-0 sm:max-w-none'
         }`}
       >
         {description && !hideControlTooltip ? (

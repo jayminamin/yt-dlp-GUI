@@ -69,10 +69,10 @@ export const SUBTITLE_LANGUAGE_OPTIONS: Array<{ code: string; label: string }> =
   { code: 'all', label: 'All Available Languages' },
 ];
 
-const selectWidthClass = 'w-36 sm:w-56';
+const selectWidthClass = 'w-32 sm:w-56';
 
 const inputClass =
-  'h-8 w-36 sm:w-56 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F]';
+  'h-7 w-32 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-56 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]';
 
 function isAudioContainerType(container: OutputContainer): boolean {
   return (
@@ -156,7 +156,7 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="Video">
         <SettingRow
           title="Include Video"
@@ -384,7 +384,7 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="Subtitles & Captions">
         <SettingRow
           title="Download Subtitles"
@@ -543,7 +543,7 @@ export function SponsorBlockView({ settings, onUpdateSettings }: SettingsSection
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="SponsorBlock">
         <SettingRow
           title="SponsorBlock Action"
@@ -595,7 +595,7 @@ export function SponsorBlockView({ settings, onUpdateSettings }: SettingsSection
 
 export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="Playlists & Live Streams">
         <SettingRow
           title="Playlist Link Behavior"
@@ -640,7 +640,7 @@ export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionPro
                   }))
                 }
                 placeholder="1-5"
-                className="h-8 w-28 sm:w-36 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-[#131318] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181F] tabular-nums"
+                className="h-7 w-24 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-36 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C] tabular-nums"
               />
             }
           />
@@ -693,7 +693,7 @@ export function FileNamingMetadataView({
   onUpdateSettings,
 }: SettingsSectionProps) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="File Naming & Metadata">
         <SettingRow
           title="Filename Pattern"
@@ -837,7 +837,7 @@ export function GlobalSettingsView({
   const isChecking = Boolean(checkingUpdates || engineStatus?.checkingUpdate);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <GroupedCard title="Appearance">
         <SettingRow
           title="Theme"
@@ -848,20 +848,20 @@ export function GlobalSettingsView({
             <div
               role="radiogroup"
               aria-label="Theme"
-              className="inline-flex rounded-lg bg-black/[0.06] p-0.5 dark:bg-white/[0.08]"
+              className="inline-flex rounded-lg bg-black/[0.06] p-0.5 dark:bg-[#141417]"
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={!isDark}
                 onClick={() => onSelectTheme(false)}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 sm:py-1 sm:text-xs ${
                   !isDark
-                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C35] dark:text-[#F5F5F7]'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2A2A2F] dark:text-[#F5F5F7]'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7]'
                 }`}
               >
-                <Sun className="h-3.5 w-3.5" />
+                <Sun className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 <span>Light</span>
               </button>
               <button
@@ -869,13 +869,13 @@ export function GlobalSettingsView({
                 role="radio"
                 aria-checked={isDark}
                 onClick={() => onSelectTheme(true)}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 ${
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition-all whitespace-nowrap shrink-0 sm:gap-1.5 sm:px-3 sm:py-1 sm:text-xs ${
                   isDark
-                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2C2C35] dark:text-[#F5F5F7]'
+                    ? 'bg-white text-[#1D1D1F] shadow-xs dark:bg-[#2A2A2F] dark:text-[#F5F5F7]'
                     : 'text-[#6E6E73] hover:text-[#1D1D1F] dark:text-[#98989D] dark:hover:text-[#F5F5F7]'
                 }`}
               >
-                <Moon className="h-3.5 w-3.5" />
+                <Moon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 <span>Dark</span>
               </button>
             </div>
@@ -1001,12 +1001,12 @@ export function GlobalSettingsView({
                 </span>
               )}
               {isInstalling ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#007AFF] dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Installing...</span>
                 </span>
               ) : isUpdating ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#007AFF] dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Updating...</span>
                 </span>
@@ -1014,7 +1014,7 @@ export function GlobalSettingsView({
                 <button
                   type="button"
                   onClick={onInstallEngine}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-xs font-semibold text-white hover:bg-[#0066D6] sm:px-3 dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                 >
                   <span>Retry Setup</span>
                 </button>
@@ -1022,9 +1022,9 @@ export function GlobalSettingsView({
                 <button
                   type="button"
                   onClick={onUpdateEngine}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-xs font-semibold text-white hover:bg-[#0066D6] sm:px-3 dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                 >
-                  <ArrowUpCircle className="h-3.5 w-3.5" />
+                  <ArrowUpCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   <span className="sm:hidden">Update</span>
                   <span className="hidden sm:inline">
                     Update to {engineStatus.latestYtdlpVersion}
@@ -1035,23 +1035,23 @@ export function GlobalSettingsView({
                   type="button"
                   disabled={isChecking}
                   onClick={onCheckForUpdates}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-xs font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 sm:px-3 dark:border-white/[0.12] dark:bg-[#2C2C35] dark:text-[#F5F5F7] dark:hover:bg-[#373742] whitespace-nowrap shrink-0"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
                 >
                   {isChecking ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" />
                       <span>Checking...</span>
                     </>
                   ) : (
                     <>
-                      <RefreshCw className="h-3.5 w-3.5" />
+                      <RefreshCw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                       <span className="sm:hidden">Check Updates</span>
                       <span className="hidden sm:inline">Check for Updates</span>
                     </>
                   )}
                 </button>
               ) : (
-                <span className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">
+                <span className="text-[11px] font-medium text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
                   Checking...
                 </span>
               )}
@@ -1081,7 +1081,7 @@ export function GlobalSettingsView({
           control={
             <div className="flex items-center justify-end gap-2">
               {isInstalling && !engineStatus?.ffmpegReady ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#007AFF] dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   <span>Installing...</span>
                 </span>
@@ -1089,13 +1089,13 @@ export function GlobalSettingsView({
                 <button
                   type="button"
                   onClick={onInstallEngine}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-xs font-semibold text-white hover:bg-[#0066D6] sm:px-3 dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                 >
                   <span>Install FFmpeg</span>
                 </button>
               ) : (
                 <span
-                  className={`text-xs font-semibold tabular-nums ${
+                  className={`text-[11px] font-semibold tabular-nums sm:text-xs ${
                     engineStatus?.ffmpegReady
                       ? 'text-[#248A3D] dark:text-[#30D158]'
                       : 'text-[#6E6E73] dark:text-[#98989D]'
@@ -1116,7 +1116,7 @@ export function GlobalSettingsView({
           icon={Laptop}
           iconColor="#5856D6"
           control={
-            <span className="text-xs font-medium text-[#6E6E73] dark:text-[#98989D]">
+            <span className="text-[11px] font-medium text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
               {isDesktop ? 'Active' : 'Supported'}
             </span>
           }
