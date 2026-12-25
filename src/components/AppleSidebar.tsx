@@ -27,6 +27,7 @@ interface AppleSidebarProps {
   activePresetId: string;
   editingPresetId: string | null;
   onSelectPresetToEdit: (presetId: string | null) => void;
+  onCreatePreset: () => void;
   onDuplicatePreset: (presetId: string) => void;
   onDeletePreset: (presetId: string) => void;
   activeJobCount: number;
@@ -46,6 +47,7 @@ export function AppleSidebar({
   activePresetId,
   editingPresetId,
   onSelectPresetToEdit,
+  onCreatePreset,
   onDuplicatePreset,
   onDeletePreset,
   activeJobCount,
@@ -306,6 +308,23 @@ export function AppleSidebar({
                     </div>
                   );
                 })}
+
+                <HoverHelpText
+                  side="right"
+                  description="Create a blank custom preset"
+                  className="w-full shrink-0 pt-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={onCreatePreset}
+                    className="flex h-9 w-full shrink-0 items-center gap-2 rounded-xl px-2 text-left text-xs font-medium text-[#007AFF] transition-colors hover:bg-[#007AFF]/[0.08] whitespace-nowrap dark:text-[#66B2FF] dark:hover:bg-[#0A84FF]/15"
+                  >
+                    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#007AFF]/[0.12] dark:bg-[#0A84FF]/20">
+                      <Plus className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="truncate">New Preset</span>
+                  </button>
+                </HoverHelpText>
               </div>
             )}
           </div>

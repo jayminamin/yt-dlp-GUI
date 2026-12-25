@@ -13,17 +13,21 @@ import {
   sanitizeProxyUrl,
   sanitizeTimestamp,
 } from './security.ts';
+import {
+  findSpotdlBinary,
+  installManagedSpotdl,
+  type SpotdlBinaryInfo,
+  type SpotdlSource,
+} from './spotdl.ts';
 
 declare const __filename: string | undefined;
 
 const runtimeRequire = createRequire(
-  typeof import.meta !== 'undefined' && import.meta.url
-    ? import.meta.url
-    : pathToFileURL(
-        typeof __filename === 'string'
-          ? __filename
-          : path.resolve(process.cwd(), 'server.cjs'),
-      ).href,
+  pathToFileURL(
+    typeof __filename === 'string'
+      ? __filename
+      : path.resolve(process.cwd(), 'package.json'),
+  ).href,
 );
 
 const ROOT_DIR = process.cwd();
@@ -57,12 +61,19 @@ let lastUpdateCheckAt: number | null = null;
 let activeInstallPromise: Promise<EngineStatus> | null = null;
 let activeUpdatePromise: Promise<EngineStatus> | null = null;
 let activeCheckPromise: Promise<{ status: EngineStatus; checkError: string | null }> | null = null;
+let isSpotdlInstalling = false;
+let spotdlInstallError: string | null = null;
+let activeSpotdlInstallPromise: Promise<EngineStatus> | null = null;
+let cachedSpotdlInfo: SpotdlBinaryInfo | null = null;
 let lifecycleStarted = false;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
 
 interface EnginePrefsFile {
   autoCheckUpdates?: boolean;
   customDownloadDir?: string | null;
+  spotdlEnabled?: boolean;
+  spotifyClientId?: string;
+  spotifyClientSecret?: string;
 }
 
 function readEnginePrefs(): EnginePrefsFile {
@@ -93,6 +104,18 @@ let autoCheckUpdates =
   typeof initialPrefs.autoCheckUpdates === 'boolean'
     ? initialPrefs.autoCheckUpdates
     : true;
+let spotdlEnabled =
+  typeof initialPrefs.spotdlEnabled === 'boolean'
+    ? initialPrefs.spotdlEnabled
+    : false;
+let spotifyClientId =
+  typeof initialPrefs.spotifyClientId === 'string'
+    ? initialPrefs.spotifyClientId.trim()
+    : (process.env.SPOTIFY_CLIENT_ID?.trim() ?? '');
+let spotifyClientSecret =
+  typeof initialPrefs.spotifyClientSecret === 'string'
+    ? initialPrefs.spotifyClientSecret.trim()
+    : (process.env.SPOTIFY_CLIENT_SECRET?.trim() ?? '');
 let customDownloadDirSet = Boolean(
   typeof initialPrefs.customDownloadDir === 'string' &&
     initialPrefs.customDownloadDir.trim().length > 0,
@@ -103,6 +126,116 @@ if (customDownloadDirSet && initialPrefs.customDownloadDir) {
 
 export function hasCustomDownloadDir(): boolean {
   return customDownloadDirSet;
+}
+
+export function getLocalBinDir(): string {
+  return LOCAL_BIN_DIR;
+}
+
+export function isSpotdlEnabled(): boolean {
+  return spotdlEnabled;
+}
+
+export function getSpotifyCredentials(): { clientId: string; clientSecret: string } {
+  return { clientId: spotifyClientId, clientSecret: spotifyClientSecret };
+}
+
+function maskClientId(id: string): string {
+  if (!id) return '';
+  if (id.length <= 8) return `${id.slice(0, 2)}••••`;
+  return `${id.slice(0, 4)}••••${id.slice(-4)}`;
+}
+
+export async function setSpotdlEnabled(enabled: boolean): Promise<EngineStatus> {
+  spotdlEnabled = Boolean(enabled);
+  spotdlInstallError = null;
+  writeEnginePrefs({ spotdlEnabled });
+
+  if (spotdlEnabled) {
+    const existing = await findSpotdlBinary(LOCAL_BIN_DIR);
+    if (existing) {
+      cachedSpotdlInfo = existing;
+    } else {
+      void installSpotdlEngine().catch(() => {
+        // Error surfaced in EngineStatus.spotdlInstallError
+      });
+    }
+  }
+
+  return getEngineStatus();
+}
+
+export async function setSpotifyCredentials(params: {
+  clientId?: string;
+  clientSecret?: string;
+  clear?: boolean;
+}): Promise<EngineStatus> {
+  if (params.clear) {
+    spotifyClientId = '';
+    spotifyClientSecret = '';
+    writeEnginePrefs({ spotifyClientId: '', spotifyClientSecret: '' });
+    return getEngineStatus();
+  }
+
+  if (typeof params.clientId === 'string') {
+    spotifyClientId = params.clientId.trim().slice(0, 128);
+  }
+  if (typeof params.clientSecret === 'string') {
+    const trimmed = params.clientSecret.trim().slice(0, 128);
+    if (trimmed) {
+      spotifyClientSecret = trimmed;
+    }
+  }
+  writeEnginePrefs({ spotifyClientId, spotifyClientSecret });
+  return getEngineStatus();
+}
+
+export async function installSpotdlEngine(): Promise<EngineStatus> {
+  if (activeSpotdlInstallPromise) {
+    return activeSpotdlInstallPromise;
+  }
+
+  activeSpotdlInstallPromise = (async () => {
+    isSpotdlInstalling = true;
+    spotdlInstallError = null;
+    try {
+      const existing = await findSpotdlBinary(LOCAL_BIN_DIR);
+      if (existing) {
+        cachedSpotdlInfo = existing;
+      } else {
+        cachedSpotdlInfo = await installManagedSpotdl(LOCAL_BIN_DIR);
+      }
+      return await getEngineStatus();
+    } catch (error) {
+      spotdlInstallError =
+        error instanceof Error
+          ? error.message
+          : 'Unable to install spotDL automatically. You can install it via "pip install spotdl".';
+      throw error;
+    } finally {
+      isSpotdlInstalling = false;
+      activeSpotdlInstallPromise = null;
+    }
+  })();
+
+  return activeSpotdlInstallPromise;
+}
+
+export async function ensureSpotdlBinary(): Promise<SpotdlBinaryInfo | null> {
+  if (!spotdlEnabled) return null;
+  const existing = await findSpotdlBinary(LOCAL_BIN_DIR);
+  if (existing) {
+    cachedSpotdlInfo = existing;
+    return existing;
+  }
+  try {
+    await installSpotdlEngine();
+  } catch {
+    return null;
+  }
+  const installed = await findSpotdlBinary(LOCAL_BIN_DIR);
+  cachedSpotdlInfo = installed;
+  return installed;
 }
 
 export async function setAutoCheckUpdates(enabled: boolean): Promise<EngineStatus> {
@@ -311,10 +444,17 @@ export function isNewerYtdlpVersion(
 }
 
 export async function getEngineStatus(): Promise<EngineStatus> {
-  const [ytdlpBin, ffmpegBin] = await Promise.all([
+  const [ytdlpBin, ffmpegBin, spotdlInfo] = await Promise.all([
     findYtdlpBinary(),
     findFfmpegBinary(),
+    spotdlEnabled
+      ? findSpotdlBinary(LOCAL_BIN_DIR).catch(() => null)
+      : Promise.resolve(cachedSpotdlInfo),
   ]);
+
+  if (spotdlEnabled) {
+    cachedSpotdlInfo = spotdlInfo;
+  }
 
   const [ytdlpVersion, ffmpegVersion] = await Promise.all([
     ytdlpBin ? execVersion(ytdlpBin, ['--version']) : Promise.resolve(null),
@@ -328,6 +468,9 @@ export async function getEngineStatus(): Promise<EngineStatus> {
   const ytdlpReady = Boolean(ytdlpBin && ytdlpVersion);
   const updateAvailable =
     ytdlpReady && isNewerYtdlpVersion(latestYtdlpVersion, ytdlpVersion);
+
+  const effectiveSpotdl = spotdlEnabled ? spotdlInfo : null;
+  const spotdlSource: SpotdlSource = effectiveSpotdl ? effectiveSpotdl.source : null;
 
   return {
     ytdlpReady,
@@ -352,6 +495,14 @@ export async function getEngineStatus(): Promise<EngineStatus> {
     lastUpdateCheckAt,
     autoCheckUpdates,
     updateReleaseUrl,
+    spotdlEnabled,
+    spotdlReady: Boolean(effectiveSpotdl),
+    spotdlVersion: effectiveSpotdl?.version ?? null,
+    spotdlSource,
+    spotdlInstalling: isSpotdlInstalling,
+    spotdlInstallError,
+    spotifyCredentialsConfigured: Boolean(spotifyClientId && spotifyClientSecret),
+    spotifyClientIdPreview: maskClientId(spotifyClientId),
   };
 }
 

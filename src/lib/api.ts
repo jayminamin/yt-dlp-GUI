@@ -97,6 +97,49 @@ export async function fetchSupportedExtractors(): Promise<{
   return parseJsonResponse<{ extractors: string[]; fromEngine: boolean }>(res);
 }
 
+export async function toggleSpotdlEngine(enabled: boolean): Promise<EngineStatus> {
+  const res = await fetch('/api/engine/spotdl/toggle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  return parseJsonResponse<EngineStatus>(res);
+}
+
+export async function installSpotdlEngine(): Promise<EngineStatus> {
+  const res = await fetch('/api/engine/spotdl/install', { method: 'POST' });
+  return parseJsonResponse<EngineStatus>(res);
+}
+
+export async function saveSpotifyCredentials(payload: {
+  clientId?: string;
+  clientSecret?: string;
+  clear?: boolean;
+}): Promise<EngineStatus> {
+  const res = await fetch('/api/engine/spotdl/credentials', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse<EngineStatus>(res);
+}
+
+export function isSpotifyLink(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'open.spotify.com' ||
+      host === 'play.spotify.com' ||
+      host === 'spotify.link' ||
+      host === 'spotify.app.link' ||
+      host.endsWith('.spotify.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function updateSaveFolder(
   folderPath: string,
   persist = true,

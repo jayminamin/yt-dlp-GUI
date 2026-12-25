@@ -114,4 +114,22 @@ export const FEATURED_SITES: FeaturedSiteItem[] = [
       </svg>
     ),
   },
+  {
+    id: 'spotify',
+    name: 'Spotify',
+    domain: 'open.spotify.com',
+    category: 'Tracks, Albums & Playlists',
+    renderIcon: () => (
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+        <rect x="2" y="2" width="20" height="20" rx="5.5" fill="#1DB954" />
+        <path
+          d="M7.2 9.4c3.2-.9 6.8-.7 9.6.8M7.8 12.6c2.6-.7 5.5-.5 7.9.7M8.5 15.6c2-.5 4.2-.4 6.1.6"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+        />
+      </svg>
+    ),
+  },
 ];

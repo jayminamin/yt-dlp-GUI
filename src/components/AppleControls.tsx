@@ -532,21 +532,35 @@ export function AppleSelect({
 
 export function GroupedCard({
   title,
+  icon,
+  iconColor,
   footer,
   children,
 }: {
   title?: string;
+  icon?: LucideIcon;
+  iconColor?: string;
   footer?: string;
   children: ReactNode;
 }) {
+  const hasHeaderIcon = Boolean(icon && iconColor);
+
   return (
     <div className="space-y-1.5 sm:space-y-2">
-      {title && (
+      {title && !hasHeaderIcon && (
         <h2 className="px-2.5 text-[11px] font-semibold text-[#6E6E73] sm:px-3 sm:text-xs dark:text-[#98989D]">
           {title}
         </h2>
       )}
       <div className="divide-y divide-black/[0.07] rounded-xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:rounded-2xl dark:divide-white/[0.08] dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
+        {title && hasHeaderIcon && icon && iconColor && (
+          <div className="flex items-center gap-2 rounded-t-xl bg-black/[0.015] px-3 py-2.5 sm:gap-3 sm:rounded-t-2xl sm:px-4 sm:py-3.5 dark:bg-white/[0.02]">
+            <SquircleIcon icon={icon} color={iconColor} />
+            <h2 className="text-xs font-semibold leading-snug text-[#1D1D1F] sm:text-sm dark:text-[#F5F5F7]">
+              {title}
+            </h2>
+          </div>
+        )}
         {children}
       </div>
       {footer && (

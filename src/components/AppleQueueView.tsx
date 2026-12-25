@@ -2,10 +2,15 @@ import {
   Activity,
   ArrowDownCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Disc3,
   Download,
+  FileArchive,
   Film,
   FolderOpen,
+  Music,
   RotateCcw,
   Search,
   Trash2,
@@ -60,7 +65,12 @@ export function AppleQueueView({
   const [filter, setFilter] = useState<QueueFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<QueueSort>('newest');
+  const [expandedJobs, setExpandedJobs] = useState<Record<string, boolean>>({});
   const isDesktop = Boolean(window.mediaforgeDesktop?.isDesktop);
+
+  const toggleExpandedJob = (id: string) => {
+    setExpandedJobs((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const stats = useMemo(() => {
     let liveBytesPerSec = 0;
@@ -394,7 +404,11 @@ export function AppleQueueView({
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center">
-                          <Film className="h-4 w-4 text-[#8E8E93] sm:h-5 sm:w-5" />
+                          {job.engine === 'spotdl' ? (
+                            <Disc3 className="h-4 w-4 text-[#1DB954] sm:h-5 sm:w-5" />
+                          ) : (
+                            <Film className="h-4 w-4 text-[#8E8E93] sm:h-5 sm:w-5" />
+                          )}
                         </div>
                       )}
 
@@ -465,6 +479,9 @@ export function AppleQueueView({
                             {job.fileSize && job.fileSize !== '—'
                               ? job.fileSize
                               : 'Saved'}
+                            {(job.outputFiles?.length ?? 0) > 1
+                              ? ` · ${job.outputFiles!.length} files`
+                              : ''}
                           </span>
                         )}
                       </div>
@@ -479,22 +496,62 @@ export function AppleQueueView({
 
                   {/* Row Actions */}
                   <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+                    {job.status === 'completed' && (job.outputFiles?.length ?? 0) > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleExpandedJob(job.id)}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
+                      >
+                        {expandedJobs[job.id] ? (
+                          <ChevronUp className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        )}
+                        <span>{job.outputFiles!.length} Files</span>
+                      </button>
+                    )}
+
                     {job.status === 'completed' &&
-                      (isDesktop && job.localFilePath ? (
+                      (isDesktop && (job.outputDir || job.localFilePath) ? (
                         <HoverHelpText
                           align="right"
-                          description="Reveal the downloaded file in your file manager"
+                          description={
+                            (job.outputFiles?.length ?? 0) > 1
+                              ? 'Open this download subfolder in your file manager'
+                              : 'Reveal the downloaded file in your file manager'
+                          }
                         >
                           <button
                             type="button"
-                            onClick={() =>
-                              window.mediaforgeDesktop?.showInFolder(job.localFilePath!)
-                            }
+                            onClick={() => {
+                              const target =
+                                (job.outputFiles?.length ?? 0) > 1 && job.outputDir
+                                  ? job.outputDir
+                                  : job.localFilePath || job.outputDir!;
+                              if ((job.outputFiles?.length ?? 0) > 1 && window.mediaforgeDesktop?.openFolder) {
+                                void window.mediaforgeDesktop.openFolder(target);
+                              } else {
+                                void window.mediaforgeDesktop?.showInFolder(target);
+                              }
+                            }}
                             className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
                           >
                             <FolderOpen className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                             <span>Open Folder</span>
                           </button>
+                        </HoverHelpText>
+                      ) : (job.outputFiles?.length ?? 0) > 1 ? (
+                        <HoverHelpText
+                          align="right"
+                          description="Download all files from this job as a single ZIP archive"
+                        >
+                          <a
+                            href={`/api/jobs/${encodeURIComponent(job.id)}/zip`}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:gap-1.5 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                          >
+                            <FileArchive className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                            <span>Download ZIP</span>
+                          </a>
                         </HoverHelpText>
                       ) : (
                         <HoverHelpText
@@ -586,6 +643,51 @@ export function AppleQueueView({
                     />
                   </div>
                 )}
+
+                {job.status === 'completed' &&
+                  expandedJobs[job.id] &&
+                  (job.outputFiles?.length ?? 0) > 1 && (
+                    <div className="mt-2.5 overflow-hidden rounded-xl border border-black/[0.08] bg-[#F7F8FA] dark:border-white/[0.08] dark:bg-[#141417]">
+                      <div className="flex items-center justify-between border-b border-black/[0.06] px-3 py-1.5 text-[10.5px] font-semibold text-[#6E6E73] sm:text-[11px] dark:border-white/[0.07] dark:text-[#98989D]">
+                        <span>Downloaded Files ({job.outputFiles!.length})</span>
+                        <a
+                          href={`/api/jobs/${encodeURIComponent(job.id)}/zip`}
+                          className="inline-flex items-center gap-1 font-semibold text-[#007AFF] hover:underline dark:text-[#409CFF]"
+                        >
+                          <FileArchive className="h-3 w-3" />
+                          <span>Save All (.zip)</span>
+                        </a>
+                      </div>
+                      <ul className="max-h-52 divide-y divide-black/[0.05] overflow-y-auto dark:divide-white/[0.06]">
+                        {job.outputFiles!.map((file) => (
+                          <li
+                            key={file.relativePath}
+                            className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] sm:text-xs"
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
+                              <Music className="h-3.5 w-3.5 shrink-0 text-[#8E8E93]" />
+                              <span className="truncate font-medium text-[#1D1D1F] dark:text-[#F5F5F7]">
+                                {file.fileName}
+                              </span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2.5">
+                              <span className="text-[10.5px] tabular-nums text-[#6E6E73] dark:text-[#98989D]">
+                                {file.fileSize}
+                              </span>
+                              <a
+                                href={`/api/jobs/${encodeURIComponent(job.id)}/file?file=${encodeURIComponent(file.relativePath)}`}
+                                download={file.fileName}
+                                className="inline-flex items-center gap-1 rounded-md border border-black/[0.1] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#1D1D1F] hover:bg-[#EAECEF] dark:border-white/[0.12] dark:bg-[#26262C] dark:text-[#F5F5F7] dark:hover:bg-[#32323A]"
+                              >
+                                <Download className="h-3 w-3" />
+                                <span>Save</span>
+                              </a>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
               </div>
             );
           })}

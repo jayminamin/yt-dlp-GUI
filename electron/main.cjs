@@ -102,10 +102,29 @@ async function startLocalBackend() {
     process.env.MEDIAFORGE_YTDLP_PATH = bundledYtdlp;
   }
 
+  const spotdlName = process.platform === 'win32' ? 'spotdl.exe' : 'spotdl';
+  const spotdlCandidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'bin', spotdlName) : '',
+    path.join(appRoot, 'build-resources', 'bin', spotdlName),
+  ].filter(Boolean);
+  for (const candidate of spotdlCandidates) {
+    if (fs.existsSync(candidate)) {
+      if (process.platform !== 'win32') {
+        try {
+          fs.chmodSync(candidate, 0o755);
+        } catch {
+          // ignore
+        }
+      }
+      process.env.MEDIAFORGE_SPOTDL_PATH = candidate;
+      break;
+    }
+  }
+
   const serverBundlePath = path.join(appRoot, 'dist-electron', 'server.cjs');
   if (!fs.existsSync(serverBundlePath)) {
     throw new Error(
-      'Desktop server bundle is missing. Run "npm run build:desktop-bundle" first.',
+      'Desktop server bundle is missing. Run "npm run build:desktop" first.',
     );
   }
 

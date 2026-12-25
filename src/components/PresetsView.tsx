@@ -1,7 +1,7 @@
 import {
   Copy,
   FolderOpen,
-  Palette,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
@@ -24,6 +24,7 @@ import {
   PlaylistsView,
   QualityCodecsView,
   SponsorBlockView,
+  SpotdlPresetSettingsView,
   SubtitlesChaptersView,
 } from './CustomizationViews';
 import {
@@ -44,6 +45,7 @@ interface PresetsViewProps {
   isEditingBuiltInModified: boolean;
   sidebarCollapsed?: boolean;
   onSelectPresetToEdit?: (presetId: string | null) => void;
+  onCreatePreset?: () => void;
   onDuplicatePreset?: (presetId: string) => void;
   onResetCustomSettings: () => void;
   onRestoreDefaultPreset: (presetId: string) => void;
@@ -55,6 +57,7 @@ interface PresetsViewProps {
   onDeleteEditingPreset: (presetId: string) => void;
   defaultDownloadDir?: string;
   onPickSaveFolder: () => void;
+  spotdlEnabled?: boolean;
 }
 
 export function PresetsView({
@@ -69,6 +72,7 @@ export function PresetsView({
   isEditingBuiltInModified,
   sidebarCollapsed = false,
   onSelectPresetToEdit,
+  onCreatePreset,
   onDuplicatePreset,
   onResetCustomSettings,
   onRestoreDefaultPreset,
@@ -76,6 +80,7 @@ export function PresetsView({
   onDeleteEditingPreset,
   defaultDownloadDir,
   onPickSaveFolder,
+  spotdlEnabled = false,
 }: PresetsViewProps) {
   const editingMeta = editingPreset
     ? getPresetIconMeta(editingPreset.icon, editingPreset.iconColor)
@@ -130,6 +135,22 @@ export function PresetsView({
               align="right"
               className="min-w-0 max-w-[180px] flex-1 sm:w-56 sm:max-w-none sm:flex-initial"
             />
+            {onCreatePreset && (
+              <HoverHelpText
+                side="bottom"
+                align="right"
+                description="Create a new preset"
+              >
+                <button
+                  type="button"
+                  onClick={onCreatePreset}
+                  aria-label="New preset"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.11] bg-[#007AFF] text-white transition-colors hover:bg-[#0066D6] sm:h-8 sm:w-8 dark:border-transparent dark:bg-[#0A84FF] dark:hover:bg-[#1E90FF]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </HoverHelpText>
+            )}
             {editingPreset && onDuplicatePreset && (
               <HoverHelpText
                 side="bottom"
@@ -273,12 +294,14 @@ export function PresetsView({
 
       {/* Preset Appearance Settings (Icon & Color) */}
       {editingPreset && editingMeta && (
-        <GroupedCard title="Icon & Color">
+        <GroupedCard
+          title="Appearance"
+          icon={editingMeta.Icon}
+          iconColor={editingMeta.color}
+        >
           <SettingRow
             title="Icon Symbol"
             description="Symbol displayed beside this preset across menus"
-            icon={editingMeta.Icon}
-            iconColor={editingMeta.color}
             control={
               <PresetIconSelector
                 selectedIcon={editingPreset.icon}
@@ -290,8 +313,6 @@ export function PresetsView({
           <SettingRow
             title="Icon Color"
             description="Accent swatch or custom hue, tone, and hex color for this preset"
-            icon={Palette}
-            iconColor={editingMeta.color}
             hideControlTooltip
             stackOnMobile
             control={
@@ -306,12 +327,26 @@ export function PresetsView({
         </GroupedCard>
       )}
 
-      {/* All Preset Settings Rendered Together in Logical Order */}
+      {/* Media Format: Video & Audio (+ Spotify when enabled) */}
       <QualityCodecsView
         settings={settings}
         onUpdateSettings={onUpdateSettings}
       />
 
+      {spotdlEnabled && (
+        <SpotdlPresetSettingsView
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+        />
+      )}
+
+      {/* Source Behavior: Playlists & Live Streams */}
+      <PlaylistsView
+        settings={settings}
+        onUpdateSettings={onUpdateSettings}
+      />
+
+      {/* Content Enhancements: Subtitles, Chapters & SponsorBlock */}
       <SubtitlesChaptersView
         settings={settings}
         onUpdateSettings={onUpdateSettings}
@@ -322,74 +357,66 @@ export function PresetsView({
         onUpdateSettings={onUpdateSettings}
       />
 
-      <PlaylistsView
-        settings={settings}
-        onUpdateSettings={onUpdateSettings}
-      />
-
+      {/* Output: Files & Saving + Metadata & Extras */}
       <FileNamingMetadataView
         settings={settings}
         onUpdateSettings={onUpdateSettings}
-      />
-
-      {/* Save Location */}
-      <GroupedCard title="Save Location">
-        <SettingRow
-          title="Download Folder"
-          description="Folder on your device where downloads using this preset are saved"
-          icon={FolderOpen}
-          iconColor="#34C759"
-          hideControlTooltip
-          control={
-            <div className="flex items-center justify-end gap-1.5">
-              <HoverHelpText
-                align="right"
-                description={
-                  settings.saveDir
-                    ? `Current folder: ${settings.saveDir}. Click to change`
-                    : `Default folder: ${defaultDownloadDir || 'Downloads'}. Click to choose`
-                }
-              >
-                <button
-                  type="button"
-                  onClick={onPickSaveFolder}
-                  className="inline-flex h-7 max-w-[132px] items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:max-w-[230px] sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
-                >
-                  <FolderOpen className="h-3 w-3 shrink-0 text-[#007AFF] sm:h-3.5 sm:w-3.5 dark:text-[#409CFF]" />
-                  <span className="truncate">
-                    {settings.saveDir
-                      ? settings.saveDir.split(/[/\\]/).filter(Boolean).pop() ||
-                        settings.saveDir
-                      : defaultDownloadDir
-                        ? defaultDownloadDir
-                            .split(/[/\\]/)
-                            .filter(Boolean)
-                            .pop() || 'Downloads'
-                        : 'Downloads'}
-                  </span>
-                </button>
-              </HoverHelpText>
-              {settings.saveDir && (
+        saveLocationRow={
+          <SettingRow
+            title="Download Folder"
+            description="Folder on your device where downloads using this preset are saved"
+            hideControlTooltip
+            control={
+              <div className="flex items-center justify-end gap-1.5">
                 <HoverHelpText
                   align="right"
-                  description="Reset to the default device downloads folder"
+                  description={
+                    settings.saveDir
+                      ? `Current folder: ${settings.saveDir}. Click to change`
+                      : `Default folder: ${defaultDownloadDir || 'Downloads'}. Click to choose`
+                  }
                 >
                   <button
                     type="button"
-                    onClick={() =>
-                      onUpdateSettings((prev) => ({ ...prev, saveDir: '' }))
-                    }
-                    aria-label="Reset download folder to default"
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] text-[#6E6E73] transition-colors hover:bg-[#E5E7EB] hover:text-[#1D1D1F] sm:h-8 sm:w-8 dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#98989D] dark:hover:bg-[#34343B] dark:hover:text-[#F5F5F7]"
+                    onClick={onPickSaveFolder}
+                    className="inline-flex h-7 max-w-[132px] items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:max-w-[230px] sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <FolderOpen className="h-3 w-3 shrink-0 text-[#007AFF] sm:h-3.5 sm:w-3.5 dark:text-[#409CFF]" />
+                    <span className="truncate">
+                      {settings.saveDir
+                        ? settings.saveDir.split(/[/\\]/).filter(Boolean).pop() ||
+                          settings.saveDir
+                        : defaultDownloadDir
+                          ? defaultDownloadDir
+                              .split(/[/\\]/)
+                              .filter(Boolean)
+                              .pop() || 'Downloads'
+                          : 'Downloads'}
+                    </span>
                   </button>
                 </HoverHelpText>
-              )}
-            </div>
-          }
-        />
-      </GroupedCard>
+                {settings.saveDir && (
+                  <HoverHelpText
+                    align="right"
+                    description="Reset to the default device downloads folder"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSettings((prev) => ({ ...prev, saveDir: '' }))
+                      }
+                      aria-label="Reset download folder to default"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] text-[#6E6E73] transition-colors hover:bg-[#E5E7EB] hover:text-[#1D1D1F] sm:h-8 sm:w-8 dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#98989D] dark:hover:bg-[#34343B] dark:hover:text-[#F5F5F7]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    </button>
+                  </HoverHelpText>
+                )}
+              </div>
+            }
+          />
+        }
+      />
     </div>
   );
 }

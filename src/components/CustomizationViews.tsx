@@ -1,14 +1,18 @@
+import { type ReactNode, useState } from 'react';
 import {
   ArrowUpCircle,
   Captions,
   Cookie,
   Cpu,
+  Disc3,
   Download,
   FileText,
   Film,
+  FolderOpen,
   Gauge,
   Globe,
   Image,
+  KeyRound,
   Laptop,
   ListOrdered,
   Loader2,
@@ -23,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   ALL_SPONSORBLOCK_CATEGORIES,
+  DEFAULT_SPOTDL_SETTINGS,
   type AudioQualityLevel,
   type CookiesBrowser,
   type DownloadSettings,
@@ -34,6 +39,8 @@ import {
   type QualityPresetId,
   type SponsorBlockCategory,
   type SponsorBlockMode,
+  type SpotdlAudioProvider,
+  type SpotdlLyricsProvider,
   type SubtitleFormat,
   type VideoCodecPref,
 } from '../../shared/types';
@@ -157,12 +164,10 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="Video">
+      <GroupedCard title="Video" icon={Film} iconColor="#FF2D55">
         <SettingRow
           title="Include Video"
           description="Download the video stream; turn off for audio-only presets"
-          icon={Film}
-          iconColor="#FF2D55"
           control={
             <AppleSwitch
               checked={videoEnabled}
@@ -258,6 +263,8 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
 
       <GroupedCard
         title="Audio"
+        icon={Music}
+        iconColor="#FF9500"
         footer={
           videoEnabled
             ? audioEnabled
@@ -269,8 +276,6 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
         <SettingRow
           title="Include Audio"
           description="Include sound in video downloads or save standalone audio files"
-          icon={Music}
-          iconColor="#FF9500"
           control={
             <AppleSwitch
               checked={audioEnabled}
@@ -385,12 +390,10 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="Subtitles & Captions">
+      <GroupedCard title="Subtitles & Captions" icon={Captions} iconColor="#30B0C7">
         <SettingRow
           title="Download Subtitles"
           description="Fetch available closed captions with your download"
-          icon={Captions}
-          iconColor="#30B0C7"
           control={
             <AppleSwitch
               checked={settings.subtitles.enabled}
@@ -491,12 +494,10 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
         )}
       </GroupedCard>
 
-      <GroupedCard title="Chapters">
+      <GroupedCard title="Chapters" icon={Split} iconColor="#5856D6">
         <SettingRow
           title="Embed Chapter Markers"
           description="Include clickable timeline chapters in supported players"
-          icon={ListOrdered}
-          iconColor="#5856D6"
           control={
             <AppleSwitch
               checked={settings.embedChapters}
@@ -511,8 +512,6 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
         <SettingRow
           title="Split Video by Chapters"
           description="Automatically splits long videos into separate files for each chapter"
-          icon={Split}
-          iconColor="#FF9500"
           control={
             <AppleSwitch
               checked={settings.splitChapters}
@@ -544,12 +543,10 @@ export function SponsorBlockView({ settings, onUpdateSettings }: SettingsSection
 
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="SponsorBlock">
+      <GroupedCard title="SponsorBlock" icon={Shield} iconColor="#AF52DE">
         <SettingRow
           title="SponsorBlock Action"
           description="Cut sponsored segments out of the file or mark them as chapters"
-          icon={Shield}
-          iconColor="#AF52DE"
           control={
             <AppleSelect
               ariaLabel="SponsorBlock Action"
@@ -596,12 +593,10 @@ export function SponsorBlockView({ settings, onUpdateSettings }: SettingsSection
 export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionProps) {
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="Playlists & Live Streams">
+      <GroupedCard title="Playlists & Live Streams" icon={ListOrdered} iconColor="#34C759">
         <SettingRow
           title="Playlist Link Behavior"
           description="Control what happens when a link belongs to a playlist"
-          icon={ListOrdered}
-          iconColor="#34C759"
           control={
             <AppleSelect
               ariaLabel="Playlist Link Behavior"
@@ -668,8 +663,6 @@ export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionPro
         <SettingRow
           title="Record Live Streams From Start"
           description="Downloads live broadcasts from the beginning when supported"
-          icon={Radio}
-          iconColor="#FF3B30"
           control={
             <AppleSwitch
               checked={settings.network.liveFromStart}
@@ -691,15 +684,16 @@ export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionPro
 export function FileNamingMetadataView({
   settings,
   onUpdateSettings,
-}: SettingsSectionProps) {
+  saveLocationRow,
+}: SettingsSectionProps & { saveLocationRow?: ReactNode }) {
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="File Naming & Metadata">
+      <GroupedCard title="Files & Saving" icon={FolderOpen} iconColor="#007AFF">
+        {saveLocationRow}
+
         <SettingRow
           title="Filename Pattern"
           description="How downloaded media files are named"
-          icon={FileText}
-          iconColor="#007AFF"
           control={
             <AppleSelect
               ariaLabel="Filename Pattern"
@@ -735,7 +729,9 @@ export function FileNamingMetadataView({
             />
           }
         />
+      </GroupedCard>
 
+      <GroupedCard title="Metadata & Extras" icon={Image} iconColor="#FF9500">
         <SettingRow
           title="Embed Metadata Tags"
           description="Writes title, artist, upload date, and description into the media tags"
@@ -753,8 +749,6 @@ export function FileNamingMetadataView({
         <SettingRow
           title="Embed Cover Art Thumbnail"
           description="Embeds video artwork inside MP4, MKV, MP3, M4A, and FLAC files"
-          icon={Image}
-          iconColor="#FF9500"
           control={
             <AppleSwitch
               checked={settings.embedThumbnail}
@@ -798,6 +792,97 @@ export function FileNamingMetadataView({
   );
 }
 
+export function SpotdlPresetSettingsView({
+  settings,
+  onUpdateSettings,
+}: SettingsSectionProps) {
+  const sp = { ...DEFAULT_SPOTDL_SETTINGS, ...(settings.spotdl ?? {}) };
+
+  return (
+    <GroupedCard title="Spotify (spotDL)" icon={Disc3} iconColor="#1DB954">
+      <SettingRow
+        title="Audio Source"
+        description="Platform spotDL searches to match each Spotify track"
+        control={
+          <AppleSelect
+            id="mf-preset-spotdl-audio"
+            ariaLabel="spotDL Audio Source"
+            value={sp.audioProvider}
+            onChange={(val) =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                spotdl: {
+                  ...DEFAULT_SPOTDL_SETTINGS,
+                  ...(prev.spotdl ?? {}),
+                  audioProvider: val as SpotdlAudioProvider,
+                },
+              }))
+            }
+            options={[
+              { value: 'youtube-music', label: 'YouTube Music' },
+              { value: 'youtube', label: 'YouTube' },
+              { value: 'soundcloud', label: 'SoundCloud' },
+              { value: 'bandcamp', label: 'Bandcamp' },
+            ]}
+            className={selectWidthClass}
+          />
+        }
+      />
+
+      <SettingRow
+        title="Download Lyrics"
+        description="Fetch and embed lyrics or save synced lyrics with Spotify tracks"
+        control={
+          <AppleSwitch
+            checked={sp.lyricsEnabled}
+            label="Download Lyrics"
+            onChange={(lyricsEnabled) =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                spotdl: {
+                  ...DEFAULT_SPOTDL_SETTINGS,
+                  ...(prev.spotdl ?? {}),
+                  lyricsEnabled,
+                },
+              }))
+            }
+          />
+        }
+      />
+
+      <SettingRow
+        title="Lyrics Source"
+        description="Provider used when lyrics fetching is turned on for Spotify links"
+        control={
+          <AppleSelect
+            id="mf-preset-spotdl-lyrics"
+            ariaLabel="spotDL Lyrics Source"
+            disabled={!sp.lyricsEnabled}
+            value={sp.lyricsProvider}
+            onChange={(val) =>
+              onUpdateSettings((prev) => ({
+                ...prev,
+                spotdl: {
+                  ...DEFAULT_SPOTDL_SETTINGS,
+                  ...(prev.spotdl ?? {}),
+                  lyricsProvider: val as SpotdlLyricsProvider,
+                },
+              }))
+            }
+            options={[
+              { value: 'genius', label: 'Genius' },
+              { value: 'musixmatch', label: 'Musixmatch' },
+              { value: 'azlyrics', label: 'AZLyrics' },
+              { value: 'synced', label: 'Synced (.lrc)' },
+            ]}
+            className={selectWidthClass}
+          />
+        }
+      />
+    </GroupedCard>
+  );
+}
+
 export function GlobalSettingsView({
   networkSettings,
   onUpdateNetworkSettings,
@@ -810,6 +895,10 @@ export function GlobalSettingsView({
   onUpdateEngine,
   onCheckForUpdates,
   onToggleAutoCheckUpdates,
+  onToggleSpotdl,
+  onInstallSpotdl,
+  onSaveSpotifyCredentials,
+  spotdlBusy = false,
   isDark,
   onSelectTheme,
 }: {
@@ -826,15 +915,57 @@ export function GlobalSettingsView({
   onUpdateEngine: () => void;
   onCheckForUpdates: () => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onToggleSpotdl?: (enabled: boolean) => void;
+  onInstallSpotdl?: () => void;
+  onSaveSpotifyCredentials?: (payload: {
+    clientId?: string;
+    clientSecret?: string;
+    clear?: boolean;
+  }) => Promise<void> | void;
+  spotdlBusy?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
 }) {
+  const [spotifyClientIdInput, setSpotifyClientIdInput] = useState('');
+  const [spotifyClientSecretInput, setSpotifyClientSecretInput] = useState('');
+  const [savingSpotifyCreds, setSavingSpotifyCreds] = useState(false);
+
   const isDesktop = Boolean(
     window.mediaforgeDesktop?.isDesktop || engineStatus?.isDesktop,
   );
   const isInstalling = Boolean(installingEngine || engineStatus?.installing);
   const isUpdating = Boolean(updatingEngine || engineStatus?.updating);
   const isChecking = Boolean(checkingUpdates || engineStatus?.checkingUpdate);
+  const spotdlEnabled = Boolean(engineStatus?.spotdlEnabled);
+  const spotdlInstalling = Boolean(spotdlBusy || engineStatus?.spotdlInstalling);
+
+  const handleSaveCreds = async () => {
+    if (!onSaveSpotifyCredentials) return;
+    if (!spotifyClientIdInput.trim() && !spotifyClientSecretInput.trim()) return;
+    setSavingSpotifyCreds(true);
+    try {
+      await onSaveSpotifyCredentials({
+        clientId: spotifyClientIdInput.trim() || undefined,
+        clientSecret: spotifyClientSecretInput.trim() || undefined,
+      });
+      setSpotifyClientIdInput('');
+      setSpotifyClientSecretInput('');
+    } finally {
+      setSavingSpotifyCreds(false);
+    }
+  };
+
+  const handleClearCreds = async () => {
+    if (!onSaveSpotifyCredentials) return;
+    setSavingSpotifyCreds(true);
+    try {
+      await onSaveSpotifyCredentials({ clear: true });
+      setSpotifyClientIdInput('');
+      setSpotifyClientSecretInput('');
+    } finally {
+      setSavingSpotifyCreds(false);
+    }
+  };
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -1122,6 +1253,142 @@ export function GlobalSettingsView({
           }
         />
       </GroupedCard>
+
+      {onToggleSpotdl && (
+        <GroupedCard title="Spotify (spotDL)">
+          <SettingRow
+            title="Enable Spotify Downloads"
+            description="Route Spotify track, album, and playlist links through spotDL (uses system PATH or auto-downloads)"
+            icon={Disc3}
+            iconColor="#1DB954"
+            control={
+              <AppleSwitch
+                checked={spotdlEnabled}
+                label="Enable Spotify Downloads"
+                onChange={(next) => onToggleSpotdl(next)}
+              />
+            }
+          />
+
+          {spotdlEnabled && (
+            <>
+              <SettingRow
+                title="spotDL Engine"
+                description={
+                  engineStatus?.spotdlInstallError
+                    ? engineStatus.spotdlInstallError
+                    : engineStatus?.spotdlReady
+                      ? `Ready via ${
+                          engineStatus.spotdlSource === 'path'
+                            ? 'system PATH'
+                            : engineStatus.spotdlSource === 'bundled'
+                              ? 'bundled binary'
+                              : 'managed download'
+                        }`
+                      : 'Searches system PATH first, then downloads the standalone binary automatically'
+                }
+                icon={Download}
+                iconColor="#30D158"
+                control={
+                  <div className="flex items-center justify-end gap-2">
+                    {spotdlInstalling ? (
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Setting up...</span>
+                      </span>
+                    ) : engineStatus?.spotdlReady ? (
+                      <span className="text-[11px] font-semibold tabular-nums text-[#248A3D] sm:text-xs dark:text-[#30D158]">
+                        Ready{engineStatus.spotdlVersion ? ` · v${engineStatus.spotdlVersion}` : ''}
+                      </span>
+                    ) : (
+                      onInstallSpotdl && (
+                        <button
+                          type="button"
+                          onClick={onInstallSpotdl}
+                          className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                        >
+                          <span>Retry Setup</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                }
+              />
+
+              {onSaveSpotifyCredentials && (
+                <>
+                  <SettingRow
+                    title="Spotify Client ID"
+                    description={
+                      engineStatus?.spotifyCredentialsConfigured
+                        ? `Saved (${engineStatus.spotifyClientIdPreview}). Optional — prevents shared API rate limits.`
+                        : 'Optional developer key to avoid rate limits on large playlists'
+                    }
+                    icon={KeyRound}
+                    iconColor="#34C759"
+                    control={
+                      <input
+                        type="text"
+                        value={spotifyClientIdInput}
+                        onChange={(e) => setSpotifyClientIdInput(e.target.value)}
+                        placeholder={
+                          engineStatus?.spotifyCredentialsConfigured
+                            ? engineStatus.spotifyClientIdPreview
+                            : 'Paste Client ID'
+                        }
+                        autoComplete="off"
+                        className={inputClass}
+                      />
+                    }
+                  />
+
+                  <SettingRow
+                    title="Spotify Client Secret"
+                    description="Stored locally on this device and passed directly to spotDL"
+                    control={
+                      <div className="flex items-center justify-end gap-1.5">
+                        <input
+                          type="password"
+                          value={spotifyClientSecretInput}
+                          onChange={(e) => setSpotifyClientSecretInput(e.target.value)}
+                          placeholder={
+                            engineStatus?.spotifyCredentialsConfigured
+                              ? '••••••••••••'
+                              : 'Paste Client Secret'
+                          }
+                          autoComplete="off"
+                          className="h-7 w-28 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none sm:h-8 sm:w-40 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            savingSpotifyCreds ||
+                            (!spotifyClientIdInput.trim() && !spotifyClientSecretInput.trim())
+                          }
+                          onClick={() => void handleSaveCreds()}
+                          className="inline-flex h-7 items-center rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] disabled:opacity-45 sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                        >
+                          Save
+                        </button>
+                        {engineStatus?.spotifyCredentialsConfigured && (
+                          <button
+                            type="button"
+                            disabled={savingSpotifyCreds}
+                            onClick={() => void handleClearCreds()}
+                            className="inline-flex h-7 items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#6E6E73] hover:bg-[#E5E7EB] hover:text-[#1D1D1F] disabled:opacity-45 sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#98989D] dark:hover:bg-[#34343B] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    }
+                  />
+                </>
+              )}
+            </>
+          )}
+        </GroupedCard>
+      )}
     </div>
   );
 }

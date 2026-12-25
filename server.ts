@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   ALL_SPONSORBLOCK_CATEGORIES,
   DEFAULT_SETTINGS,
+  DEFAULT_SPOTDL_SETTINGS,
   type DownloadSettings,
   type MediaChapter,
   type MediaFormat,
@@ -14,17 +15,26 @@ import {
   type MediaSubtitleOption,
   type PlaylistEntryPreview,
   type SponsorBlockCategory,
+  type SpotdlAudioProvider,
+  type SpotdlLyricsProvider,
 } from './shared/types.ts';
 import {
   checkForYtdlpUpdate,
+  ensureFfmpegBinary,
+  ensureSpotdlBinary,
   ensureYtdlpBinary,
   getActiveDownloadDir,
   getEngineStatus,
+  getSpotifyCredentials,
   getSupportedExtractors,
   hasCustomDownloadDir,
   installManagedYtdlp,
+  installSpotdlEngine,
+  isSpotdlEnabled,
   setActiveDownloadDir,
   setAutoCheckUpdates,
+  setSpotdlEnabled,
+  setSpotifyCredentials,
   startEngineLifecycle,
   updateManagedYtdlp,
 } from './server/engine.ts';
@@ -33,6 +43,7 @@ import {
   clearFinishedJobs,
   enqueueJob,
   getJobFileForDownload,
+  getJobZipForDownload,
   listJobs,
   removeJob,
   retryJob,
@@ -51,6 +62,8 @@ import {
   sanitizeTimestamp,
   validateExternalMediaUrl,
 } from './server/security.ts';
+import { inspectSpotifyWithSpotdl, isSpotifyUrl } from './server/spotdl.ts';
+import { streamZipToResponse } from './server/zip.ts';
 
 function normalizeSettings(raw: unknown): DownloadSettings {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<DownloadSettings>;
@@ -210,6 +223,20 @@ function normalizeSettings(raw: unknown): DownloadSettings {
       const resolved = path.resolve(expanded);
       if (resolved === homeDir) return homeDir;
       return resolveConfinedPath(homeDir, path.relative(homeDir, resolved)) ?? '';
+    })(),
+    spotdl: (() => {
+      const validProviders = new Set(['youtube-music', 'youtube', 'soundcloud', 'bandcamp']);
+      const validLyrics = new Set(['genius', 'musixmatch', 'azlyrics', 'synced']);
+      const rawSp = input.spotdl;
+      return {
+        audioProvider: validProviders.has(rawSp?.audioProvider as string)
+          ? (rawSp!.audioProvider as SpotdlAudioProvider)
+          : DEFAULT_SPOTDL_SETTINGS.audioProvider,
+        lyricsEnabled: Boolean(rawSp?.lyricsEnabled),
+        lyricsProvider: validLyrics.has(rawSp?.lyricsProvider as string)
+          ? (rawSp!.lyricsProvider as SpotdlLyricsProvider)
+          : DEFAULT_SPOTDL_SETTINGS.lyricsProvider,
+      };
     })(),
   };
 }
@@ -442,6 +469,7 @@ function normalizeInspectedJson(rawJson: Record<string, unknown>, fallbackUrl: s
     chapters,
     subtitles: subtitles.slice(0, 40),
     formats,
+    engine: 'yt-dlp',
   };
 }
 
@@ -679,6 +707,57 @@ export async function createAppServer(): Promise<express.Express> {
           error instanceof Error
             ? error.message
             : 'Unable to save engine preferences.',
+      });
+    }
+  });
+
+  app.post('/api/engine/spotdl/toggle', async (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') {
+      res.status(400).json({ error: 'Invalid spotDL toggle value.' });
+      return;
+    }
+    try {
+      const status = await setSpotdlEnabled(req.body.enabled);
+      res.json(status);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to update spotDL preference.',
+      });
+    }
+  });
+
+  app.post('/api/engine/spotdl/install', async (_req, res) => {
+    try {
+      const status = await installSpotdlEngine();
+      res.json(status);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Automatic spotDL setup failed. You can install it via "pip install spotdl".',
+      });
+    }
+  });
+
+  app.post('/api/engine/spotdl/credentials', async (req, res) => {
+    try {
+      const status = await setSpotifyCredentials({
+        clientId: typeof req.body?.clientId === 'string' ? req.body.clientId : undefined,
+        clientSecret:
+          typeof req.body?.clientSecret === 'string' ? req.body.clientSecret : undefined,
+        clear: Boolean(req.body?.clear),
+      });
+      res.json(status);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to save Spotify API credentials.',
       });
     }
   });
@@ -972,6 +1051,49 @@ export async function createAppServer(): Promise<express.Express> {
       }
     }
 
+    if (isSpotifyUrl(check.url)) {
+      if (!isSpotdlEnabled()) {
+        res.status(403).json({
+          error:
+            'Spotify downloads are turned off. Enable spotDL in Settings to fetch Spotify links.',
+          code: 'SPOTDL_DISABLED',
+        });
+        return;
+      }
+
+      const [spotdlInfo, ffmpegBin] = await Promise.all([
+        ensureSpotdlBinary(),
+        ensureFfmpegBinary().catch(() => null),
+      ]);
+      if (!spotdlInfo) {
+        res.status(503).json({
+          error:
+            'Unable to set up spotDL automatically. Retry in Settings or install it via "pip install spotdl".',
+          code: 'SPOTDL_MISSING',
+        });
+        return;
+      }
+
+      const creds = getSpotifyCredentials();
+      try {
+        const preview = await inspectSpotifyWithSpotdl({
+          spotdlBin: spotdlInfo.binPath,
+          url: check.url,
+          ffmpegBin,
+          clientId: creds.clientId || undefined,
+          clientSecret: creds.clientSecret || undefined,
+        });
+        res.json(preview);
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Could not fetch details for that Spotify link.';
+        res.status(422).json({ error: message });
+      }
+      return;
+    }
+
     const ytdlpBin = await ensureYtdlpBinary();
     if (!ytdlpBin) {
       res.status(503).json({
@@ -1043,6 +1165,16 @@ export async function createAppServer(): Promise<express.Express> {
       });
     }
 
+    const hasSpotifyItem = validatedItems.some((item) => isSpotifyUrl(item.url));
+    if (hasSpotifyItem && !isSpotdlEnabled()) {
+      res.status(403).json({
+        error:
+          'Spotify downloads are disabled. Enable spotDL in Settings before queuing Spotify links.',
+        code: 'SPOTDL_DISABLED',
+      });
+      return;
+    }
+
     const settings = normalizeSettings(req.body?.settings);
     if (!settings.network.proxyUrl) {
       let conn = await checkInternetConnectivity();
@@ -1101,12 +1233,29 @@ export async function createAppServer(): Promise<express.Express> {
   });
 
   app.get('/api/jobs/:id/file', (req, res) => {
-    const fileInfo = getJobFileForDownload(req.params.id);
+    const requestedFile =
+      typeof req.query.file === 'string' ? req.query.file : undefined;
+    const fileInfo = getJobFileForDownload(req.params.id, requestedFile);
     if (!fileInfo) {
       res.status(404).json({ error: 'Downloaded file is not available.' });
       return;
     }
     res.download(fileInfo.filePath, fileInfo.fileName);
+  });
+
+  app.get('/api/jobs/:id/zip', async (req, res) => {
+    const zipInfo = getJobZipForDownload(req.params.id);
+    if (!zipInfo) {
+      res.status(404).json({ error: 'No downloaded files available for ZIP export.' });
+      return;
+    }
+    try {
+      await streamZipToResponse(res, zipInfo.entries, zipInfo.zipName);
+    } catch {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Unable to create ZIP archive.' });
+      }
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {

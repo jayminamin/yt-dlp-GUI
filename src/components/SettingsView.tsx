@@ -22,6 +22,7 @@ interface SettingsPresetsPanelProps {
   editingPresetId: string | null;
   isEditingBuiltInModified: boolean;
   onSelectPresetToEdit: (presetId: string | null) => void;
+  onCreatePreset?: () => void;
   onDuplicatePreset: (presetId: string) => void;
   onResetCustomSettings: () => void;
   onRestoreDefaultPreset: (presetId: string) => void;
@@ -49,6 +50,14 @@ interface SettingsViewProps {
   onUpdateEngine: () => void;
   onCheckForUpdates: () => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onToggleSpotdl?: (enabled: boolean) => void;
+  onInstallSpotdl?: () => void;
+  onSaveSpotifyCredentials?: (payload: {
+    clientId?: string;
+    clientSecret?: string;
+    clear?: boolean;
+  }) => Promise<void> | void;
+  spotdlBusy?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
   isSmallViewport?: boolean;
@@ -69,6 +78,10 @@ export function SettingsView({
   onUpdateEngine,
   onCheckForUpdates,
   onToggleAutoCheckUpdates,
+  onToggleSpotdl,
+  onInstallSpotdl,
+  onSaveSpotifyCredentials,
+  spotdlBusy = false,
   isDark,
   onSelectTheme,
   isSmallViewport = false,
@@ -129,6 +142,7 @@ export function SettingsView({
           isEditingBuiltInModified={presetsProps.isEditingBuiltInModified}
           sidebarCollapsed
           onSelectPresetToEdit={presetsProps.onSelectPresetToEdit}
+          onCreatePreset={presetsProps.onCreatePreset}
           onDuplicatePreset={presetsProps.onDuplicatePreset}
           onResetCustomSettings={presetsProps.onResetCustomSettings}
           onRestoreDefaultPreset={presetsProps.onRestoreDefaultPreset}
@@ -136,6 +150,7 @@ export function SettingsView({
           onDeleteEditingPreset={presetsProps.onDeleteEditingPreset}
           defaultDownloadDir={presetsProps.defaultDownloadDir}
           onPickSaveFolder={presetsProps.onPickSaveFolder}
+          spotdlEnabled={Boolean(engineStatus?.spotdlEnabled)}
         />
       ) : (
         <div>
@@ -151,6 +166,10 @@ export function SettingsView({
             onUpdateEngine={onUpdateEngine}
             onCheckForUpdates={onCheckForUpdates}
             onToggleAutoCheckUpdates={onToggleAutoCheckUpdates}
+            onToggleSpotdl={onToggleSpotdl}
+            onInstallSpotdl={onInstallSpotdl}
+            onSaveSpotifyCredentials={onSaveSpotifyCredentials}
+            spotdlBusy={spotdlBusy}
             isDark={isDark}
             onSelectTheme={onSelectTheme}
           />

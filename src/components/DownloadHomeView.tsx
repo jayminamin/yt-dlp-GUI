@@ -17,7 +17,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   AudioQualityLevel,
   DownloadSettings,
@@ -29,7 +29,7 @@ import type {
   PresetProfile,
   QualityPresetId,
 } from '../../shared/types';
-import { formatDuration } from '../lib/api';
+import { formatDuration, isSpotifyLink } from '../lib/api';
 import { parseBatchLinks } from '../lib/batchLinks';
 import {
   AppleSelect,
@@ -193,6 +193,26 @@ export function DownloadHomeView({
     parsedLinks.validLinks.length > 0 ||
     (Boolean(urlInput.trim()) && !/[\r\n\s]/.test(urlInput.trim()));
   const hasFetched = fetchedItems.length > 0;
+  const isSpotifyOnly = useMemo(() => {
+    if (fetchedItems.length > 0) {
+      return fetchedItems.every(
+        (item) => item.engine === 'spotdl' || isSpotifyLink(item.sourceUrl),
+      );
+    }
+    return (
+      parsedLinks.validLinks.length > 0 &&
+      parsedLinks.validLinks.every((u) => isSpotifyLink(u))
+    );
+  }, [fetchedItems, parsedLinks.validLinks]);
+
+  const wasSpotifyOnlyRef = useRef(false);
+  const savedBeforeSpotifyRef = useRef<{
+    quality: QualityPresetId;
+    container: OutputContainer;
+    includeAudio: boolean;
+    selectedVideoFormatId: string;
+    selectedAudioFormatId: string;
+  } | null>(null);
 
   const syncTextareaHeight = useCallback(() => {
     const el = urlInputRef.current;
@@ -202,14 +222,14 @@ export function DownloadHomeView({
     const paddingY =
       (Number.parseFloat(styles.paddingTop) || 0) +
       (Number.parseFloat(styles.paddingBottom) || 0);
-    const minHeight = Math.ceil(lineHeight + paddingY);
-    const maxHeight = Math.ceil(lineHeight * 5 + paddingY);
+    const lineCount = Math.max(1, urlInput.split('\n').length);
+    const visibleLines = Math.min(lineCount, 5);
+    const nextHeight = Math.ceil(lineHeight * visibleLines + paddingY);
 
-    el.style.height = '0px';
-    const nextHeight = Math.min(Math.max(el.scrollHeight, minHeight), maxHeight);
     el.style.height = `${nextHeight}px`;
-    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
-  }, [urlInputRef]);
+    el.style.overflowX = 'hidden';
+    el.style.overflowY = lineCount > 5 ? 'auto' : 'hidden';
+  }, [urlInput, urlInputRef]);
 
   useLayoutEffect(() => {
     syncTextareaHeight();
@@ -239,10 +259,57 @@ export function DownloadHomeView({
     draftSettings.quality === 'audio_m4a' ||
     isAudioContainer(draftSettings.container);
 
-  const videoEnabled = !isDraftAudioOnly;
-  const audioEnabled = isDraftAudioOnly || draftSettings.includeAudio !== false;
+  const videoEnabled = !isDraftAudioOnly && !isSpotifyOnly;
+  const audioEnabled = isDraftAudioOnly || isSpotifyOnly || draftSettings.includeAudio !== false;
+
+  useEffect(() => {
+    const wasSpotify = wasSpotifyOnlyRef.current;
+    wasSpotifyOnlyRef.current = isSpotifyOnly;
+
+    if (isSpotifyOnly && !wasSpotify) {
+      if (!isDraftAudioOnly) {
+        savedBeforeSpotifyRef.current = {
+          quality: draftSettings.quality,
+          container: draftSettings.container,
+          includeAudio: draftSettings.includeAudio,
+          selectedVideoFormatId: draftSettings.selectedVideoFormatId,
+          selectedAudioFormatId: draftSettings.selectedAudioFormatId,
+        };
+        onUpdateDraftSettings((prev) => ({
+          ...prev,
+          quality: 'audio_mp3',
+          container: isAudioContainer(prev.container) ? prev.container : 'mp3',
+          includeAudio: true,
+          selectedVideoFormatId: '',
+          selectedAudioFormatId: '',
+        }));
+      } else {
+        savedBeforeSpotifyRef.current = null;
+      }
+      return;
+    }
+
+    if (!isSpotifyOnly && wasSpotify && savedBeforeSpotifyRef.current) {
+      const restore = savedBeforeSpotifyRef.current;
+      savedBeforeSpotifyRef.current = null;
+      onUpdateDraftSettings((prev) => ({
+        ...prev,
+        ...restore,
+      }));
+    }
+  }, [
+    isSpotifyOnly,
+    isDraftAudioOnly,
+    draftSettings.quality,
+    draftSettings.container,
+    draftSettings.includeAudio,
+    draftSettings.selectedVideoFormatId,
+    draftSettings.selectedAudioFormatId,
+    onUpdateDraftSettings,
+  ]);
 
   const handleToggleVideo = (nextVideo: boolean) => {
+    if (isSpotifyOnly) return;
     if (!nextVideo) {
       onUpdateDraftSettings((prev) => ({
         ...prev,
@@ -264,6 +331,7 @@ export function DownloadHomeView({
   };
 
   const handleToggleAudio = (nextAudio: boolean) => {
+    if (isSpotifyOnly && !nextAudio) return;
     if (!nextAudio) {
       if (!videoEnabled) {
         onUpdateDraftSettings((prev) => ({
@@ -425,6 +493,7 @@ export function DownloadHomeView({
                 <textarea
                   ref={urlInputRef}
                   rows={1}
+                  wrap="off"
                   value={urlInput}
                   onChange={(e) => onUrlInputChange(e.target.value)}
                   onKeyDown={(e) => {
@@ -438,7 +507,7 @@ export function DownloadHomeView({
                   }}
                   placeholder="Paste link or multiple links here..."
                   aria-label="Media links"
-                  className="min-h-[36px] w-full min-w-0 flex-1 resize-none overflow-hidden bg-transparent py-2 text-[13px] leading-[18px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none sm:min-h-[40px] sm:py-2.5 sm:text-sm sm:leading-5 dark:text-[#F5F5F7]"
+                  className="min-h-[36px] w-full min-w-0 flex-1 resize-none whitespace-pre overflow-hidden bg-transparent py-2 text-[13px] leading-[18px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:min-h-[40px] sm:py-2.5 sm:text-sm sm:leading-5 dark:text-[#F5F5F7]"
                 />
                 {urlInput && (
                   <HoverHelpText side="bottom" align="right" description="Clear pasted links">
@@ -1106,7 +1175,12 @@ export function DownloadHomeView({
               ariaLabel="Download preset"
               disabled={!hasFetched}
               value={activePreset.id}
-              onChange={onSelectPreset}
+              onChange={(presetId) => {
+                if (isSpotifyOnly) {
+                  savedBeforeSpotifyRef.current = null;
+                }
+                onSelectPreset(presetId);
+              }}
               groups={presetSelectGroups}
               options={[{ value: 'custom', label: 'Live Configuration' }]}
               description="Choose a preset profile; changes here stay scoped to this download"
@@ -1142,7 +1216,7 @@ export function DownloadHomeView({
                   description="Toggle video stream on or off"
                 >
                   <AppleSwitch
-                    disabled={!hasFetched}
+                    disabled={!hasFetched || isSpotifyOnly}
                     checked={videoEnabled}
                     label="Include Video"
                     onChange={handleToggleVideo}
@@ -1235,7 +1309,7 @@ export function DownloadHomeView({
                   description="Toggle audio track on or off"
                 >
                   <AppleSwitch
-                    disabled={!hasFetched}
+                    disabled={!hasFetched || isSpotifyOnly}
                     checked={audioEnabled}
                     label="Include Audio"
                     onChange={handleToggleAudio}

@@ -3,24 +3,41 @@ import crypto from 'node:crypto';
 import type { Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DownloadJob, DownloadSettings } from '../shared/types.ts';
+import type {
+  DownloadJob,
+  DownloadSettings,
+  JobOutputFile,
+  MediaEngineType,
+} from '../shared/types.ts';
 import {
   buildYtdlpArgs,
   ensureFfmpegBinary,
+  ensureSpotdlBinary,
   ensureYtdlpBinary,
   getActiveDownloadDir,
+  getSpotifyCredentials,
   getWebDownloadsRoot,
   hasCustomDownloadDir,
+  isSpotdlEnabled,
   summarizeQuality,
 } from './engine.ts';
 import { checkInternetConnectivity, isLikelyNetworkErrorText } from './connectivity.ts';
 import { resolveConfinedPath } from './security.ts';
+import {
+  buildSpotdlArgs,
+  isSpotifyUrl,
+  parseSpotdlOutputLine,
+  summarizeSpotdlQuality,
+} from './spotdl.ts';
+import { sanitizeFolderSegment, type ZipSourceEntry } from './zip.ts';
 
 interface InternalJob {
   seq: number;
   data: DownloadJob;
   process: ChildProcess | null;
+  killTimer: ReturnType<typeof setTimeout> | null;
   jobDir: string;
+  stagingDir: string;
 }
 
 let nextJobSeq = 1;
@@ -33,6 +50,7 @@ const ROOT_DIR = process.cwd();
 const DATA_DIR = process.env.MEDIAFORGE_DATA_DIR
   ? path.resolve(process.env.MEDIAFORGE_DATA_DIR)
   : ROOT_DIR;
+const STAGING_ROOT = path.join(DATA_DIR, process.env.MEDIAFORGE_DATA_DIR ? 'staging' : '.staging');
 const QUEUE_STORE_PATH = path.join(
   DATA_DIR,
   process.env.MEDIAFORGE_DATA_DIR ? 'queue-jobs.json' : '.queue-jobs.json',
@@ -41,10 +59,129 @@ const QUEUE_STORE_PATH = path.join(
 interface PersistedJobRecord {
   seq: number;
   jobDir: string;
+  stagingDir?: string;
   data: DownloadJob;
 }
 
+const TEMP_EXTS = new Set([
+  '.part',
+  '.ytdl',
+  '.tmp',
+  '.temp',
+  '.spotdl',
+]);
+
+const SIDECAR_ONLY_EXTS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.json',
+]);
+
+const MEDIA_EXTS = new Set([
+  '.mp4',
+  '.mkv',
+  '.webm',
+  '.mov',
+  '.avi',
+  '.flv',
+  '.m4v',
+  '.ts',
+  '.mp3',
+  '.m4a',
+  '.flac',
+  '.opus',
+  '.ogg',
+  '.wav',
+  '.aac',
+]);
+
 let lastProgressDiskSaveAt = 0;
+
+function safeRemoveDir(dirPath: string): void {
+  try {
+    if (dirPath && fs.existsSync(dirPath)) {
+      fs.rmSync(dirPath, { recursive: true, force: true });
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+function getJobStagingDir(id: string): string {
+  return path.join(STAGING_ROOT, id);
+}
+
+/**
+ * Kills the entire spawned process tree (main process + ffmpeg / child helpers).
+ * Uses process-group signaling on POSIX and taskkill /T /F on Windows.
+ */
+function killProcessTree(entry: InternalJob): void {
+  const child = entry.process;
+  if (!child || child.exitCode !== null) return;
+
+  if (entry.killTimer) {
+    clearTimeout(entry.killTimer);
+    entry.killTimer = null;
+  }
+
+  const pid = child.pid;
+  if (!pid) {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+    return;
+  }
+
+  if (process.platform === 'win32') {
+    try {
+      const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        shell: false,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      killer.unref();
+    } catch {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
+
+  // POSIX: send SIGTERM to the entire detached process group first
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // already exited
+    }
+  }
+
+  // Escalate to SIGKILL if anything in the group is still hanging
+  entry.killTimer = setTimeout(() => {
+    entry.killTimer = null;
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      try {
+        if (child.exitCode === null) {
+          child.kill('SIGKILL');
+        }
+      } catch {
+        // already exited
+      }
+    }
+  }, 1500);
+  entry.killTimer.unref();
+}
 
 function saveJobsToDisk(): void {
   try {
@@ -54,6 +191,7 @@ function saveJobsToDisk(): void {
       .map((entry) => ({
         seq: entry.seq,
         jobDir: entry.jobDir,
+        stagingDir: entry.stagingDir,
         data: entry.data,
       }))
       .sort((a, b) => a.seq - b.seq);
@@ -102,6 +240,9 @@ function loadJobsFromDisk(): void {
       }
 
       const data = { ...(item.data as DownloadJob) };
+      if (!data.engine) {
+        data.engine = isSpotifyUrl(data.url) ? 'spotdl' : 'yt-dlp';
+      }
       if (data.status === 'downloading' || data.status === 'merging') {
         data.status = 'failed';
         data.speed = '';
@@ -115,10 +256,17 @@ function loadJobsFromDisk(): void {
         hasQueued = true;
       }
 
+      const stagingDir =
+        typeof item.stagingDir === 'string' && item.stagingDir
+          ? item.stagingDir
+          : getJobStagingDir(data.id);
+
       jobs.set(data.id, {
         seq: item.seq,
         jobDir: item.jobDir,
+        stagingDir,
         process: null,
+        killTimer: null,
         data,
       });
       if (item.seq > maxSeq) maxSeq = item.seq;
@@ -175,8 +323,19 @@ function broadcastJobs(): void {
   }
 }
 
-function parseFriendlyError(rawOutput: string): string {
+function parseFriendlyError(rawOutput: string, engine: MediaEngineType): string {
   const text = rawOutput.toLowerCase();
+  if (engine === 'spotdl') {
+    if (text.includes('429') || text.includes('rate limit')) {
+      return 'Spotify API rate limit reached. Add your own Spotify Client ID & Secret in Settings.';
+    }
+    if (text.includes('invalid client') || text.includes('unauthorized')) {
+      return 'Spotify credentials appear invalid. Check your Client ID & Secret in Settings.';
+    }
+    if (text.includes('audio provider') || text.includes('lookup')) {
+      return 'Could not find a matching audio stream for this Spotify track.';
+    }
+  }
   if (text.includes('unsupported url')) {
     return 'This link is not supported by the media engine.';
   }
@@ -194,7 +353,7 @@ function parseFriendlyError(rawOutput: string): string {
   }
   const lines = rawOutput
     .split(/\r?\n/)
-    .map((line) => line.replace(/^ERROR:\s*/i, '').trim())
+    .map((line) => line.replace(/^ERROR:\s*/i, '').replace(/\x1b\[[0-9;]*m/g, '').trim())
     .filter(Boolean);
   return lines[lines.length - 1] || 'Download could not be completed.';
 }
@@ -263,7 +422,174 @@ function isValidField(val: string | undefined): val is string {
   );
 }
 
+function collectFilesRecursively(baseDir: string): Array<{ rel: string; abs: string; size: number }> {
+  const results: Array<{ rel: string; abs: string; size: number }> = [];
+  if (!fs.existsSync(baseDir)) return results;
+
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile()) {
+        const ext = path.extname(entry.name).toLowerCase();
+        if (TEMP_EXTS.has(ext) || SIDECAR_ONLY_EXTS.has(ext)) continue;
+        try {
+          const st = fs.statSync(full);
+          if (st.size > 0) {
+            const rel = path.relative(baseDir, full).replace(/\\/g, '/');
+            results.push({ rel, abs: full, size: st.size });
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+  };
+
+  walk(baseDir);
+
+  // If primary media files exist, keep media + subtitle/lyric files only when useful;
+  // sort media files first alphabetically for a clean, predictable list.
+  return results.sort((a, b) => {
+    const aIsMedia = MEDIA_EXTS.has(path.extname(a.rel).toLowerCase()) ? 0 : 1;
+    const bIsMedia = MEDIA_EXTS.has(path.extname(b.rel).toLowerCase()) ? 0 : 1;
+    if (aIsMedia !== bIsMedia) return aIsMedia - bIsMedia;
+    return a.rel.localeCompare(b.rel);
+  });
+}
+
+function moveFileSafe(src: string, dest: string): void {
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  try {
+    fs.renameSync(src, dest);
+  } catch {
+    fs.copyFileSync(src, dest);
+    try {
+      fs.unlinkSync(src);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function resolveUniqueFilePath(targetDir: string, fileName: string): string {
+  const ext = path.extname(fileName);
+  const stem = ext ? fileName.slice(0, -ext.length) : fileName;
+  let candidate = path.join(targetDir, fileName);
+  let counter = 2;
+  while (fs.existsSync(candidate) && counter < 500) {
+    candidate = path.join(targetDir, `${stem} (${counter})${ext}`);
+    counter += 1;
+  }
+  return candidate;
+}
+
+function resolveUniqueSubdir(parentDir: string, desiredName: string): string {
+  const safeName = sanitizeFolderSegment(desiredName, 'Downloads');
+  let candidate = path.join(parentDir, safeName);
+  let counter = 2;
+  while (fs.existsSync(candidate) && counter < 500) {
+    candidate = path.join(parentDir, `${safeName} (${counter})`);
+    counter += 1;
+  }
+  return candidate;
+}
+
+function finalizeJobOutputs(entry: InternalJob): void {
+  const stagedFiles = collectFilesRecursively(entry.stagingDir);
+  if (stagedFiles.length === 0) {
+    safeRemoveDir(entry.stagingDir);
+    return;
+  }
+
+  const primaryMediaCount = stagedFiles.filter((f) =>
+    MEDIA_EXTS.has(path.extname(f.rel).toLowerCase()),
+  ).length;
+  const isMultiFile = stagedFiles.length > 1 && primaryMediaCount > 1;
+  const isDesktop = process.env.MEDIAFORGE_DESKTOP === '1';
+
+  const outputFiles: JobOutputFile[] = [];
+  let outputDir = entry.jobDir;
+
+  if (stagedFiles.length === 1) {
+    const only = stagedFiles[0];
+    fs.mkdirSync(entry.jobDir, { recursive: true });
+    const destPath =
+      isDesktop || hasCustomDownloadDir()
+        ? resolveUniqueFilePath(entry.jobDir, path.basename(only.rel))
+        : path.join(entry.jobDir, path.basename(only.rel));
+    moveFileSafe(only.abs, destPath);
+    const baseName = path.basename(destPath);
+    outputFiles.push({
+      relativePath: baseName,
+      fileName: baseName,
+      sizeBytes: only.size,
+      fileSize: formatBytes(only.size),
+    });
+    outputDir = entry.jobDir;
+    entry.data.outputFileName = baseName;
+    entry.data.localFilePath = destPath;
+    entry.data.fileSize = formatBytes(only.size);
+  } else {
+    // Multi-file job (or media + sidecar subtitles/lyrics): group into a dedicated subfolder
+    fs.mkdirSync(entry.jobDir, { recursive: true });
+    const targetSubdir =
+      isDesktop || hasCustomDownloadDir()
+        ? resolveUniqueSubdir(entry.jobDir, entry.data.title || 'Collection')
+        : entry.jobDir;
+    fs.mkdirSync(targetSubdir, { recursive: true });
+
+    let totalBytes = 0;
+    let firstFileAbs = '';
+    let firstFileName = '';
+
+    for (const file of stagedFiles) {
+      const normalizedRel = file.rel
+        .split('/')
+        .filter((seg) => seg && seg !== '.' && seg !== '..')
+        .join(path.sep);
+      const destPath = resolveConfinedPath(targetSubdir, normalizedRel);
+      if (!destPath) continue;
+      moveFileSafe(file.abs, destPath);
+      const relPosix = path.relative(targetSubdir, destPath).replace(/\\/g, '/');
+      const fileName = path.basename(destPath);
+      if (!firstFileAbs) {
+        firstFileAbs = destPath;
+        firstFileName = fileName;
+      }
+      totalBytes += file.size;
+      outputFiles.push({
+        relativePath: relPosix,
+        fileName,
+        sizeBytes: file.size,
+        fileSize: formatBytes(file.size),
+      });
+    }
+
+    outputDir = targetSubdir;
+    entry.data.outputFileName = firstFileName || null;
+    entry.data.localFilePath = isMultiFile ? targetSubdir : firstFileAbs || targetSubdir;
+    entry.data.fileSize = formatBytes(totalBytes);
+  }
+
+  entry.data.outputFiles = outputFiles;
+  entry.data.outputDir = outputDir;
+  entry.data.isMultiFile = outputFiles.length > 1;
+  safeRemoveDir(entry.stagingDir);
+}
+
 async function runJob(jobEntry: InternalJob): Promise<void> {
+  const engine: MediaEngineType =
+    jobEntry.data.engine ?? (isSpotifyUrl(jobEntry.data.url) ? 'spotdl' : 'yt-dlp');
+  jobEntry.data.engine = engine;
+
   if (!jobEntry.data.settings.network.proxyUrl) {
     let conn = await checkInternetConnectivity();
     if (!conn.online) {
@@ -283,40 +609,87 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     }
   }
 
-  const [ytdlpBin, ffmpegBin] = await Promise.all([
-    ensureYtdlpBinary(),
-    findFfmpegFallbackSafe(),
-  ]);
-
-  if (jobEntry.data.status === 'canceled') {
-    broadcastJobs();
-    processQueue();
-    return;
-  }
-
-  if (!ytdlpBin) {
+  if (engine === 'spotdl' && !isSpotdlEnabled()) {
     jobEntry.data.status = 'failed';
-    jobEntry.data.errorMessage = 'Could not automatically install yt-dlp. Check your internet connection and retry.';
+    jobEntry.data.errorMessage =
+      'Spotify downloads (spotDL) are disabled. Enable them in Settings to download this link.';
     saveJobsToDisk();
     broadcastJobs();
     processQueue();
     return;
   }
 
-  fs.mkdirSync(jobEntry.jobDir, { recursive: true });
+  let binaryPath = '';
+  let ffmpegBin: string | null = null;
+  let args: string[] = [];
 
-  const args = buildYtdlpArgs(
-    jobEntry.data.url,
-    jobEntry.data.settings,
-    jobEntry.jobDir,
-    ffmpegBin,
-  );
+  if (engine === 'spotdl') {
+    const [spotdlInfo, resolvedFfmpeg] = await Promise.all([
+      ensureSpotdlBinary(),
+      findFfmpegFallbackSafe(),
+    ]);
+    if (jobEntry.data.status === 'canceled') {
+      broadcastJobs();
+      processQueue();
+      return;
+    }
+    if (!spotdlInfo) {
+      jobEntry.data.status = 'failed';
+      jobEntry.data.errorMessage =
+        'spotDL is not installed yet. Check Settings → Spotify (spotDL) to retry setup or install via pip.';
+      saveJobsToDisk();
+      broadcastJobs();
+      processQueue();
+      return;
+    }
+    binaryPath = spotdlInfo.binPath;
+    ffmpegBin = resolvedFfmpeg;
+    const creds = getSpotifyCredentials();
+    safeRemoveDir(jobEntry.stagingDir);
+    fs.mkdirSync(jobEntry.stagingDir, { recursive: true });
+    args = buildSpotdlArgs({
+      url: jobEntry.data.url,
+      settings: jobEntry.data.settings,
+      outputDir: jobEntry.stagingDir,
+      ffmpegBin,
+      clientId: creds.clientId || undefined,
+      clientSecret: creds.clientSecret || undefined,
+    });
+  } else {
+    const [ytdlpBin, resolvedFfmpeg] = await Promise.all([
+      ensureYtdlpBinary(),
+      findFfmpegFallbackSafe(),
+    ]);
+    if (jobEntry.data.status === 'canceled') {
+      broadcastJobs();
+      processQueue();
+      return;
+    }
+    if (!ytdlpBin) {
+      jobEntry.data.status = 'failed';
+      jobEntry.data.errorMessage =
+        'Could not automatically install yt-dlp. Check your internet connection and retry.';
+      saveJobsToDisk();
+      broadcastJobs();
+      processQueue();
+      return;
+    }
+    binaryPath = ytdlpBin;
+    ffmpegBin = resolvedFfmpeg;
+    safeRemoveDir(jobEntry.stagingDir);
+    fs.mkdirSync(jobEntry.stagingDir, { recursive: true });
+    args = buildYtdlpArgs(
+      jobEntry.data.url,
+      jobEntry.data.settings,
+      jobEntry.stagingDir,
+      ffmpegBin,
+    );
+  }
 
-  const jobStartedAt = Date.now();
-
-  const child = spawn(ytdlpBin, args, {
+  const child = spawn(binaryPath, args, {
     shell: false,
     windowsHide: true,
+    detached: process.platform !== 'win32',
     env: {
       ...process.env,
       PYTHONUNBUFFERED: '1',
@@ -327,8 +700,9 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
   jobEntry.process = child;
 
   let stderrBuffer = '';
-  let printedFilePath = '';
   let lastProgressBroadcastAt = 0;
+  let spotdlTotalTracks = 1;
+  let spotdlCompletedTracks = 0;
 
   const emitProgressBroadcast = (force = false) => {
     const now = Date.now();
@@ -339,7 +713,46 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     }
   };
 
-  const handleLine = (line: string, fromStderr: boolean) => {
+  const handleSpotdlLine = (line: string, fromStderr: boolean) => {
+    const event = parseSpotdlOutputLine(line);
+    if (event) {
+      const prevStatus = jobEntry.data.status;
+      if (event.totalTracks) {
+        spotdlTotalTracks = Math.max(1, event.totalTracks);
+      }
+      if (event.completedTrack) {
+        spotdlCompletedTracks = Math.min(spotdlTotalTracks, spotdlCompletedTracks + 1);
+        jobEntry.data.progress = Math.min(
+          99,
+          Math.round((spotdlCompletedTracks / spotdlTotalTracks) * 100),
+        );
+      } else if (typeof event.percent === 'number') {
+        const trackProgress = event.percent / 100;
+        const overall =
+          ((spotdlCompletedTracks + trackProgress) / spotdlTotalTracks) * 100;
+        jobEntry.data.progress = Math.max(
+          jobEntry.data.progress,
+          Math.min(99, overall),
+        );
+      }
+      if (event.phase) {
+        jobEntry.data.status = event.phase;
+      }
+      emitProgressBroadcast(prevStatus !== jobEntry.data.status || Boolean(event.completedTrack));
+    }
+
+    if (fromStderr || /error|exception|rate limit|429|traceback/i.test(line)) {
+      const clean = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
+      if (clean) {
+        stderrBuffer += `${clean}\n`;
+        if (stderrBuffer.length > 8192) {
+          stderrBuffer = stderrBuffer.slice(-8192);
+        }
+      }
+    }
+  };
+
+  const handleYtdlpLine = (line: string, fromStderr: boolean) => {
     const trimmed = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
     if (!trimmed) return;
 
@@ -437,7 +850,6 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     }
 
     if (trimmed.startsWith('MF_FILE|')) {
-      printedFilePath = trimmed.slice('MF_FILE|'.length).trim();
       return;
     }
 
@@ -490,6 +902,8 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     }
   };
 
+  const handleLine = engine === 'spotdl' ? handleSpotdlLine : handleYtdlpLine;
+
   let stdoutRem = '';
   child.stdout.on('data', (chunk: Buffer) => {
     const combined = stdoutRem + chunk.toString('utf8');
@@ -507,7 +921,12 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
   });
 
   child.on('error', (err) => {
+    if (jobEntry.killTimer) {
+      clearTimeout(jobEntry.killTimer);
+      jobEntry.killTimer = null;
+    }
     jobEntry.process = null;
+    safeRemoveDir(jobEntry.stagingDir);
     if (jobEntry.data.status !== 'canceled') {
       jobEntry.data.status = 'failed';
       jobEntry.data.speed = '';
@@ -521,71 +940,23 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
 
   child.on('close', (code) => {
     void (async () => {
+      if (jobEntry.killTimer) {
+        clearTimeout(jobEntry.killTimer);
+        jobEntry.killTimer = null;
+      }
       if (stdoutRem) handleLine(stdoutRem, false);
       if (stderrRem) handleLine(stderrRem, true);
       jobEntry.process = null;
 
       if (jobEntry.data.status === 'canceled') {
+        safeRemoveDir(jobEntry.stagingDir);
         broadcastJobs();
         void processQueue();
         return;
       }
 
       if (code === 0) {
-        let finalFile = printedFilePath;
-        if (!finalFile || !fs.existsSync(finalFile)) {
-          const ignoredExts = new Set([
-            '.part',
-            '.ytdl',
-            '.tmp',
-            '.temp',
-            '.jpg',
-            '.jpeg',
-            '.png',
-            '.webp',
-            '.srt',
-            '.vtt',
-            '.ass',
-            '.description',
-            '.json',
-          ]);
-          const candidates = fs.existsSync(jobEntry.jobDir)
-            ? fs
-                .readdirSync(jobEntry.jobDir)
-                .filter((f) => {
-                  const ext = path.extname(f).toLowerCase();
-                  return !ignoredExts.has(ext);
-                })
-                .map((f) => {
-                  const full = path.join(jobEntry.jobDir, f);
-                  try {
-                    const st = fs.statSync(full);
-                    return st.isFile() ? { full, stat: st } : null;
-                  } catch {
-                    return null;
-                  }
-                })
-                .filter((item): item is { full: string; stat: fs.Stats } =>
-                  Boolean(item && item.stat.mtimeMs >= jobStartedAt - 5000),
-                )
-                .sort((a, b) => {
-                  const timeDiff = b.stat.mtimeMs - a.stat.mtimeMs;
-                  if (Math.abs(timeDiff) > 2000) return timeDiff;
-                  return b.stat.size - a.stat.size;
-                })
-            : [];
-          if (candidates.length > 0) {
-            finalFile = candidates[0].full;
-          }
-        }
-
-        if (finalFile && fs.existsSync(finalFile)) {
-          const stat = fs.statSync(finalFile);
-          jobEntry.data.outputFileName = path.basename(finalFile);
-          jobEntry.data.localFilePath = finalFile;
-          jobEntry.data.fileSize = formatBytes(stat.size);
-        }
-
+        finalizeJobOutputs(jobEntry);
         jobEntry.data.status = 'completed';
         jobEntry.data.progress = 100;
         jobEntry.data.speed = '';
@@ -593,6 +964,7 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
         jobEntry.data.eta = '';
         jobEntry.data.completedAt = Date.now();
       } else {
+        safeRemoveDir(jobEntry.stagingDir);
         jobEntry.data.status = 'failed';
         jobEntry.data.speed = '';
         jobEntry.data.speedBytesPerSec = 0;
@@ -603,10 +975,10 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
         ) {
           const conn = await checkInternetConnectivity(true);
           jobEntry.data.errorMessage = conn.online
-            ? parseFriendlyError(stderrBuffer)
+            ? parseFriendlyError(stderrBuffer, engine)
             : "You're offline. Reconnect to download media.";
         } else {
-          jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer);
+          jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer, engine);
         }
       }
 
@@ -645,6 +1017,7 @@ export function enqueueJob(params: {
   settings: DownloadSettings;
 }): DownloadJob {
   const id = crypto.randomUUID();
+  const engine: MediaEngineType = isSpotifyUrl(params.url) ? 'spotdl' : 'yt-dlp';
   const isDesktop = process.env.MEDIAFORGE_DESKTOP === '1';
   const presetSaveDir =
     typeof params.settings.saveDir === 'string' &&
@@ -656,14 +1029,18 @@ export function enqueueJob(params: {
     : isDesktop || hasCustomDownloadDir()
       ? getActiveDownloadDir()
       : path.join(getWebDownloadsRoot(), id);
+  const stagingDir = getJobStagingDir(id);
 
   const job: DownloadJob = {
     id,
     url: params.url,
     title: params.title?.trim() || params.url,
-    author: params.author?.trim() || 'Media Link',
+    author: params.author?.trim() || (engine === 'spotdl' ? 'Spotify' : 'Media Link'),
     thumbnail: params.thumbnail ?? null,
-    qualitySummary: summarizeQuality(params.settings),
+    qualitySummary:
+      engine === 'spotdl'
+        ? summarizeSpotdlQuality(params.settings)
+        : summarizeQuality(params.settings),
     status: 'queued',
     progress: 0,
     speed: '',
@@ -674,6 +1051,10 @@ export function enqueueJob(params: {
     fileSize: '—',
     outputFileName: null,
     localFilePath: null,
+    outputFiles: [],
+    outputDir: null,
+    isMultiFile: false,
+    engine,
     errorMessage: null,
     createdAt: Date.now(),
     completedAt: null,
@@ -681,7 +1062,7 @@ export function enqueueJob(params: {
   };
 
   const seq = nextJobSeq++;
-  jobs.set(id, { seq, data: job, process: null, jobDir });
+  jobs.set(id, { seq, data: job, process: null, killTimer: null, jobDir, stagingDir });
   saveJobsToDisk();
   broadcastJobs();
   processQueue();
@@ -692,9 +1073,10 @@ export function cancelJob(id: string): DownloadJob | null {
   const entry = jobs.get(id);
   if (!entry) return null;
   entry.data.status = 'canceled';
-  if (entry.process) {
-    entry.process.kill('SIGTERM');
-  }
+  entry.data.speed = '';
+  entry.data.speedBytesPerSec = 0;
+  entry.data.eta = '';
+  killProcessTree(entry);
   saveJobsToDisk();
   broadcastJobs();
   void processQueue();
@@ -712,6 +1094,11 @@ export function retryJob(id: string): DownloadJob | null {
   entry.data.downloadedSize = '';
   entry.data.eta = '';
   entry.data.errorMessage = null;
+  entry.data.outputFileName = null;
+  entry.data.localFilePath = null;
+  entry.data.outputFiles = [];
+  entry.data.outputDir = null;
+  entry.data.isMultiFile = false;
   entry.data.completedAt = null;
   saveJobsToDisk();
   broadcastJobs();
@@ -724,12 +1111,13 @@ export function removeJob(id: string): boolean {
   if (!entry) return false;
   if (entry.process) {
     entry.data.status = 'canceled';
-    entry.process.kill('SIGTERM');
+    killProcessTree(entry);
   }
+  safeRemoveDir(entry.stagingDir);
   if (process.env.MEDIAFORGE_DESKTOP !== '1') {
     const confined = resolveConfinedPath(getWebDownloadsRoot(), id);
     if (confined && fs.existsSync(confined)) {
-      fs.rmSync(confined, { recursive: true, force: true });
+      safeRemoveDir(confined);
     }
   }
   jobs.delete(id);
@@ -746,15 +1134,15 @@ export function clearFinishedJobs(): void {
       entry.data.status === 'failed' ||
       entry.data.status === 'canceled'
     ) {
-      const entryProcess = entry.process;
-      if (entryProcess) {
+      if (entry.process) {
         entry.data.status = 'canceled';
-        entryProcess.kill('SIGTERM');
+        killProcessTree(entry);
       }
+      safeRemoveDir(entry.stagingDir);
       if (process.env.MEDIAFORGE_DESKTOP !== '1') {
         const confined = resolveConfinedPath(getWebDownloadsRoot(), id);
         if (confined && fs.existsSync(confined)) {
-          fs.rmSync(confined, { recursive: true, force: true });
+          safeRemoveDir(confined);
         }
       }
       jobs.delete(id);
@@ -767,21 +1155,71 @@ export function clearFinishedJobs(): void {
   }
 }
 
-export function getJobFileForDownload(id: string): { filePath: string; fileName: string } | null {
+export function getJobFileForDownload(
+  id: string,
+  requestedRelativePath?: string,
+): { filePath: string; fileName: string } | null {
   const entry = jobs.get(id);
-  if (!entry || entry.data.status !== 'completed' || !entry.data.outputFileName) {
+  if (!entry || entry.data.status !== 'completed') {
     return null;
   }
 
-  const root = entry.jobDir;
+  const root = entry.data.outputDir || entry.jobDir;
+  const targetRel = requestedRelativePath?.trim()
+    ? requestedRelativePath.trim()
+    : entry.data.outputFiles?.[0]?.relativePath || entry.data.outputFileName;
 
-  const safePath = resolveConfinedPath(root, entry.data.outputFileName);
+  if (!targetRel) return null;
+
+  const safePath = resolveConfinedPath(root, targetRel);
   if (!safePath || !fs.existsSync(safePath)) {
+    return null;
+  }
+
+  try {
+    if (!fs.statSync(safePath).isFile()) return null;
+  } catch {
     return null;
   }
 
   return {
     filePath: safePath,
-    fileName: entry.data.outputFileName,
+    fileName: path.basename(safePath),
+  };
+}
+
+export function getJobZipForDownload(
+  id: string,
+): { zipName: string; entries: ZipSourceEntry[] } | null {
+  const entry = jobs.get(id);
+  if (!entry || entry.data.status !== 'completed') {
+    return null;
+  }
+
+  const root = entry.data.outputDir || entry.jobDir;
+  const files = entry.data.outputFiles ?? [];
+  const entries: ZipSourceEntry[] = [];
+
+  for (const f of files) {
+    const safePath = resolveConfinedPath(root, f.relativePath);
+    if (!safePath || !fs.existsSync(safePath)) continue;
+    try {
+      const st = fs.statSync(safePath);
+      if (!st.isFile()) continue;
+      entries.push({
+        absPath: safePath,
+        entryName: f.relativePath,
+        sizeBytes: st.size,
+        mtime: st.mtime,
+      });
+    } catch {
+      // skip missing
+    }
+  }
+
+  if (entries.length === 0) return null;
+  return {
+    zipName: `${sanitizeFolderSegment(entry.data.title || 'downloads', 'downloads')}.zip`,
+    entries,
   };
 }

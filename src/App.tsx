@@ -31,9 +31,12 @@ import {
   fetchEngineStatus,
   inspectMediaUrl,
   installMediaEngine,
+  installSpotdlEngine,
   removeDownloadJob,
   retryDownloadJob,
+  saveSpotifyCredentials,
   subscribeToJobUpdates,
+  toggleSpotdlEngine,
   updateEnginePreferences,
   updateMediaEngine,
   updateSaveFolder,
@@ -81,6 +84,7 @@ function mergeWithDefaultSettings(
     trim: { ...base.trim, ...(partial.trim ?? {}) },
     playlist: { ...base.playlist, ...(partial.playlist ?? {}) },
     network: { ...base.network, ...(partial.network ?? {}) },
+    spotdl: { ...(base.spotdl ?? { audioProvider: 'youtube-music', lyricsEnabled: false, lyricsProvider: 'genius' }), ...(partial.spotdl ?? {}) },
   };
 }
 
@@ -372,6 +376,7 @@ export default function App() {
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
   const [engineLoading, setEngineLoading] = useState(true);
   const [installingEngine, setInstallingEngine] = useState(false);
+  const [spotdlBusy, setSpotdlBusy] = useState(false);
   const [updatingEngine, setUpdatingEngine] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() => {
@@ -583,7 +588,8 @@ export default function App() {
     if (
       !engineStatus?.installing &&
       !engineStatus?.updating &&
-      !engineStatus?.checkingUpdate
+      !engineStatus?.checkingUpdate &&
+      !engineStatus?.spotdlInstalling
     ) {
       return;
     }
@@ -614,6 +620,7 @@ export default function App() {
     engineStatus?.installing,
     engineStatus?.updating,
     engineStatus?.checkingUpdate,
+    engineStatus?.spotdlInstalling,
     showToast,
   ]);
 
@@ -748,6 +755,71 @@ export default function App() {
     }
   };
 
+  const handleToggleSpotdl = async (enabled: boolean) => {
+    setSpotdlBusy(true);
+    try {
+      const status = await toggleSpotdlEngine(enabled);
+      setEngineStatus(status);
+      if (enabled) {
+        showToast(
+          status.spotdlReady
+            ? `spotDL enabled (${status.spotdlVersion ? `v${status.spotdlVersion}` : 'Ready'}).`
+            : 'spotDL enabled — checking PATH or downloading in background...',
+        );
+      } else {
+        showToast('Spotify downloads (spotDL) turned off.');
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to update spotDL setting.',
+        'error',
+      );
+    } finally {
+      setSpotdlBusy(false);
+    }
+  };
+
+  const handleInstallSpotdl = async () => {
+    setSpotdlBusy(true);
+    try {
+      const status = await installSpotdlEngine();
+      setEngineStatus(status);
+      showToast('spotDL is ready to download Spotify links.');
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Unable to set up spotDL automatically.',
+        'error',
+      );
+    } finally {
+      setSpotdlBusy(false);
+    }
+  };
+
+  const handleSaveSpotifyCredentials = async (payload: {
+    clientId?: string;
+    clientSecret?: string;
+    clear?: boolean;
+  }) => {
+    try {
+      const status = await saveSpotifyCredentials(payload);
+      setEngineStatus(status);
+      showToast(
+        payload.clear
+          ? 'Spotify API credentials cleared.'
+          : 'Spotify API credentials saved locally.',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Unable to save Spotify API credentials.',
+        'error',
+      );
+    }
+  };
+
   const showUpdatePrompt = Boolean(
     engineStatus?.ytdlpReady &&
       engineStatus.updateAvailable &&
@@ -863,6 +935,48 @@ export default function App() {
     if (activePresetId === CUSTOM_PRESET_ID) return;
     setDraftSettings(cloneSettings(activePreset.settings));
     showToast(`Reset to "${activePreset.name}"`);
+  };
+
+  const handleCreatePreset = () => {
+    const existingNames = new Set(allPresets.map((p) => p.name.toLowerCase()));
+    let candidateName = 'New Preset';
+    let suffix = 2;
+    while (existingNames.has(candidateName.toLowerCase())) {
+      candidateName = `New Preset ${suffix}`;
+      suffix += 1;
+    }
+
+    const palette = [
+      '#007AFF',
+      '#5856D6',
+      '#9333EA',
+      '#EC4899',
+      '#10B981',
+      '#F59E0B',
+      '#0EA5E9',
+    ];
+    const iconColor = palette[customPresets.length % palette.length];
+
+    const created: PresetProfile = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: candidateName,
+      description: 'Custom download preset',
+      icon: 'clapperboard',
+      iconColor,
+      isBuiltIn: false,
+      settings: cloneSettings(DEFAULT_SETTINGS),
+    };
+
+    const next = [...customPresets, created];
+    setCustomPresets(next);
+    try {
+      localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+    setPresetsMenuOpen(true);
+    openPresetsSection(created.id);
+    showToast(`Created "${created.name}"`);
   };
 
   const handleDuplicatePreset = (presetId: string) => {
@@ -1592,6 +1706,7 @@ export default function App() {
         onSelectPresetToEdit={(presetId) => {
           openPresetsSection(presetId);
         }}
+        onCreatePreset={handleCreatePreset}
         onDuplicatePreset={handleDuplicatePreset}
         onDeletePreset={handleDeletePreset}
         activeJobCount={activeJobCount}
@@ -1766,6 +1881,7 @@ export default function App() {
               isEditingBuiltInModified={isEditingBuiltInModified}
               sidebarCollapsed={isSmallViewport}
               onSelectPresetToEdit={(presetId) => openPresetsSection(presetId)}
+              onCreatePreset={handleCreatePreset}
               onDuplicatePreset={handleDuplicatePreset}
               onResetCustomSettings={handleResetDraftToPreset}
               onRestoreDefaultPreset={handleRestoreDefaultPreset}
@@ -1775,6 +1891,7 @@ export default function App() {
                 engineStatus?.activeDownloadDir || engineStatus?.defaultDownloadDir
               }
               onPickSaveFolder={() => void handleChooseSaveFolder('preset')}
+              spotdlEnabled={Boolean(engineStatus?.spotdlEnabled)}
             />
           )}
 
@@ -1826,6 +1943,10 @@ export default function App() {
               onUpdateEngine={() => void handleUpdateEngine()}
               onCheckForUpdates={() => void handleCheckForUpdates()}
               onToggleAutoCheckUpdates={(enabled) => void handleToggleAutoCheckUpdates(enabled)}
+              onToggleSpotdl={(enabled) => void handleToggleSpotdl(enabled)}
+              onInstallSpotdl={() => void handleInstallSpotdl()}
+              onSaveSpotifyCredentials={handleSaveSpotifyCredentials}
+              spotdlBusy={spotdlBusy}
               isDark={isDark}
               onSelectTheme={setIsDark}
               isSmallViewport={isSmallViewport}
@@ -1852,6 +1973,7 @@ export default function App() {
                 editingPresetId,
                 isEditingBuiltInModified,
                 onSelectPresetToEdit: (presetId) => openPresetsSection(presetId),
+                onCreatePreset: handleCreatePreset,
                 onDuplicatePreset: handleDuplicatePreset,
                 onResetCustomSettings: handleResetDraftToPreset,
                 onRestoreDefaultPreset: handleRestoreDefaultPreset,

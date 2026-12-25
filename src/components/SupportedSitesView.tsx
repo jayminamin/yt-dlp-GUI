@@ -25,7 +25,7 @@ export function SupportedSitesFooter() {
     fetchSupportedExtractors()
       .then((res) => {
         if (active) {
-          const unique = Array.from(new Set(res.extractors));
+          const unique = Array.from(new Set([...res.extractors, 'Spotify']));
           cachedExtractorsState = {
             extractors: unique,
             fromEngine: res.fromEngine,
@@ -86,7 +86,7 @@ export function SupportedSitesFooter() {
       </div>
 
       {/* Quiet Informational Site List (1 full row on wide screens, 2 full rows of 3 on narrow screens) */}
-      <div className="mt-2.5 grid grid-cols-3 gap-x-2 gap-y-2 sm:mt-3 sm:gap-x-3 sm:gap-y-2.5 md:flex md:items-center md:justify-between md:gap-x-4">
+      <div className="mt-2.5 grid grid-cols-3 gap-x-2 gap-y-2 sm:mt-3 sm:gap-x-3 sm:gap-y-2.5 md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4">
         {FEATURED_SITES.map((site) => (
           <div
             key={site.id}

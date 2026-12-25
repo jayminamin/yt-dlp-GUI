@@ -43,6 +43,33 @@ export type FilenameStyle =
   | 'playlist_title'
   | 'date_title';
 
+export type MediaEngineType = 'yt-dlp' | 'spotdl';
+
+export type SpotdlAudioProvider =
+  | 'youtube-music'
+  | 'youtube'
+  | 'soundcloud'
+  | 'bandcamp';
+
+export type SpotdlLyricsProvider =
+  | 'genius'
+  | 'musixmatch'
+  | 'azlyrics'
+  | 'synced';
+
+export interface SpotdlSettings {
+  audioProvider: SpotdlAudioProvider;
+  lyricsEnabled: boolean;
+  lyricsProvider: SpotdlLyricsProvider;
+}
+
+export interface JobOutputFile {
+  relativePath: string;
+  fileName: string;
+  sizeBytes: number;
+  fileSize: string;
+}
+
 export interface SubtitleSettings {
   enabled: boolean;
   language: string;
@@ -98,6 +125,7 @@ export interface DownloadSettings {
   restrictFilenames: boolean;
   filenameStyle: FilenameStyle;
   saveDir: string;
+  spotdl?: SpotdlSettings;
 }
 
 export type PresetIconId =
@@ -182,6 +210,7 @@ export interface MediaPreview {
   chapters: MediaChapter[];
   subtitles: MediaSubtitleOption[];
   formats: MediaFormat[];
+  engine?: MediaEngineType;
 }
 
 export interface FetchedMediaItem extends MediaPreview {
@@ -214,6 +243,10 @@ export interface DownloadJob {
   fileSize: string;
   outputFileName: string | null;
   localFilePath: string | null;
+  outputFiles?: JobOutputFile[];
+  outputDir?: string | null;
+  isMultiFile?: boolean;
+  engine?: MediaEngineType;
   errorMessage: string | null;
   createdAt: number;
   completedAt: number | null;
@@ -238,6 +271,14 @@ export interface EngineStatus {
   lastUpdateCheckAt: number | null;
   autoCheckUpdates: boolean;
   updateReleaseUrl: string | null;
+  spotdlEnabled: boolean;
+  spotdlReady: boolean;
+  spotdlVersion: string | null;
+  spotdlSource: 'path' | 'managed' | 'bundled' | null;
+  spotdlInstalling: boolean;
+  spotdlInstallError: string | null;
+  spotifyCredentialsConfigured: boolean;
+  spotifyClientIdPreview: string;
 }
 
 export const ALL_SPONSORBLOCK_CATEGORIES: Array<{
@@ -299,6 +340,17 @@ export const DEFAULT_SETTINGS: DownloadSettings = {
   restrictFilenames: false,
   filenameStyle: 'title',
   saveDir: '',
+  spotdl: {
+    audioProvider: 'youtube-music',
+    lyricsEnabled: false,
+    lyricsProvider: 'genius',
+  },
+};
+
+export const DEFAULT_SPOTDL_SETTINGS: SpotdlSettings = {
+  audioProvider: 'youtube-music',
+  lyricsEnabled: false,
+  lyricsProvider: 'genius',
 };
 
 export function cloneSettings(s: DownloadSettings): DownloadSettings {
@@ -312,6 +364,10 @@ export function cloneSettings(s: DownloadSettings): DownloadSettings {
     trim: { ...s.trim },
     playlist: { ...s.playlist },
     network: { ...s.network },
+    spotdl: {
+      ...DEFAULT_SPOTDL_SETTINGS,
+      ...(s.spotdl ?? {}),
+    },
   };
 }
 
