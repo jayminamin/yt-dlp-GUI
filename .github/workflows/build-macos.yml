@@ -37,19 +37,14 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:mac
 
-      - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: yt-dlp-gui-macos
-          path: |
-            release/*.dmg
-            release/*.zip
-          if-no-files-found: error
-
-      - name: Publish macOS assets on tag push
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload macOS installers to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-build' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest Build' }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+          fail_on_unmatched_files: true
           files: |
             release/*.dmg
             release/*.zip

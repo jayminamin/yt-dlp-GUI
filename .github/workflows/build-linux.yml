@@ -35,19 +35,14 @@ jobs:
       - name: Build Linux installers (with yt-dlp & ffmpeg)
         run: npm run dist:linux
 
-      - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: yt-dlp-gui-linux
-          path: |
-            release/*.AppImage
-            release/*.deb
-          if-no-files-found: error
-
-      - name: Publish Linux assets on tag push
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload Linux installers to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest-build' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'Latest Build' }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          make_latest: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+          fail_on_unmatched_files: true
           files: |
             release/*.AppImage
             release/*.deb
