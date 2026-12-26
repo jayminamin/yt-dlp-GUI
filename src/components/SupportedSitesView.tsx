@@ -9,8 +9,12 @@ let cachedExtractorsState: {
   fromEngine: boolean;
 } | null = null;
 
-export function SupportedSitesFooter() {
-  const [extractors, setExtractors] = useState<string[]>(
+export function SupportedSitesFooter({
+  spotdlEnabled = false,
+}: {
+  spotdlEnabled?: boolean;
+}) {
+  const [rawExtractors, setRawExtractors] = useState<string[]>(
     () => cachedExtractorsState?.extractors ?? [],
   );
   const [fromEngine, setFromEngine] = useState(
@@ -25,12 +29,11 @@ export function SupportedSitesFooter() {
     fetchSupportedExtractors()
       .then((res) => {
         if (active) {
-          const unique = Array.from(new Set([...res.extractors, 'Spotify']));
           cachedExtractorsState = {
-            extractors: unique,
+            extractors: res.extractors,
             fromEngine: res.fromEngine,
           };
-          setExtractors(unique);
+          setRawExtractors(res.extractors);
           setFromEngine(res.fromEngine);
         }
       })
@@ -44,6 +47,21 @@ export function SupportedSitesFooter() {
       active = false;
     };
   }, []);
+
+  const visibleFeaturedSites = useMemo(
+    () =>
+      spotdlEnabled
+        ? FEATURED_SITES
+        : FEATURED_SITES.filter((site) => site.id !== 'spotify'),
+    [spotdlEnabled],
+  );
+
+  const extractors = useMemo(() => {
+    if (spotdlEnabled) {
+      return Array.from(new Set([...rawExtractors, 'Spotify']));
+    }
+    return rawExtractors.filter((name) => name.toLowerCase() !== 'spotify');
+  }, [rawExtractors, spotdlEnabled]);
 
   const filteredExtractors = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -87,7 +105,7 @@ export function SupportedSitesFooter() {
 
       {/* Quiet Informational Site List (1 full row on wide screens, 2 full rows of 3 on narrow screens) */}
       <div className="mt-2.5 grid grid-cols-3 gap-x-2 gap-y-2 sm:mt-3 sm:gap-x-3 sm:gap-y-2.5 md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4">
-        {FEATURED_SITES.map((site) => (
+        {visibleFeaturedSites.map((site) => (
           <div
             key={site.id}
             className="inline-flex min-w-0 items-center gap-1 text-[11px] text-[#6E6E73] sm:gap-1.5 sm:text-xs dark:text-[#98989D]"

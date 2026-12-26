@@ -111,6 +111,18 @@ export async function installSpotdlEngine(): Promise<EngineStatus> {
   return parseJsonResponse<EngineStatus>(res);
 }
 
+export async function updateSpotdlEngine(): Promise<EngineStatus> {
+  const res = await fetch('/api/engine/spotdl/update', { method: 'POST' });
+  return parseJsonResponse<EngineStatus>(res);
+}
+
+export async function checkSpotdlEngineUpdates(): Promise<
+  EngineStatus & { checkError?: string | null }
+> {
+  const res = await fetch('/api/engine/spotdl/check-update', { method: 'POST' });
+  return parseJsonResponse<EngineStatus & { checkError?: string | null }>(res);
+}
+
 export async function saveSpotifyCredentials(payload: {
   clientId?: string;
   clientSecret?: string;

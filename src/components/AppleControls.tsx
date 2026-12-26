@@ -535,12 +535,14 @@ export function GroupedCard({
   icon,
   iconColor,
   footer,
+  disabled = false,
   children,
 }: {
   title?: string;
   icon?: LucideIcon;
   iconColor?: string;
   footer?: string;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   const hasHeaderIcon = Boolean(icon && iconColor);
@@ -552,7 +554,11 @@ export function GroupedCard({
           {title}
         </h2>
       )}
-      <div className="divide-y divide-black/[0.07] rounded-xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] sm:rounded-2xl dark:divide-white/[0.08] dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
+      <div
+        className={`divide-y divide-black/[0.07] rounded-xl border border-black/[0.09] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-opacity sm:rounded-2xl dark:divide-white/[0.08] dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)] ${
+          disabled ? 'opacity-60' : ''
+        }`}
+      >
         {title && hasHeaderIcon && icon && iconColor && (
           <div className="flex items-center gap-2 rounded-t-xl bg-black/[0.015] px-3 py-2.5 sm:gap-3 sm:rounded-t-2xl sm:px-4 sm:py-3.5 dark:bg-white/[0.02]">
             <SquircleIcon icon={icon} color={iconColor} />
@@ -580,6 +586,7 @@ export function SettingRow({
   control,
   hideControlTooltip = false,
   stackOnMobile = false,
+  disabled = false,
 }: {
   title: string;
   description?: string;
@@ -588,10 +595,16 @@ export function SettingRow({
   control: ReactNode;
   hideControlTooltip?: boolean;
   stackOnMobile?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <div
-      className={`relative flex px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-black/[0.015] sm:px-4 sm:py-3.5 sm:first:rounded-t-2xl sm:last:rounded-b-2xl dark:hover:bg-white/[0.02] ${
+      aria-disabled={disabled || undefined}
+      className={`relative flex px-3 py-2.5 transition-colors first:rounded-t-xl last:rounded-b-xl sm:px-4 sm:py-3.5 sm:first:rounded-t-2xl sm:last:rounded-b-2xl ${
+        disabled
+          ? 'opacity-50'
+          : 'hover:bg-black/[0.015] dark:hover:bg-white/[0.02]'
+      } ${
         stackOnMobile
           ? 'flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3'
           : 'flex-row items-center justify-between gap-2.5 sm:gap-3'

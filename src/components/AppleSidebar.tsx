@@ -36,6 +36,8 @@ interface AppleSidebarProps {
   updatingEngine: boolean;
   onInstallEngine: () => void;
   onUpdateEngine: () => void;
+  spotdlUpdating?: boolean;
+  onUpdateSpotdl?: () => void;
 }
 
 export function AppleSidebar({
@@ -56,10 +58,13 @@ export function AppleSidebar({
   updatingEngine,
   onInstallEngine,
   onUpdateEngine,
+  spotdlUpdating = false,
+  onUpdateSpotdl,
 }: AppleSidebarProps) {
   const isCollapsed = false;
   const isInstalling = Boolean(installingEngine || engineStatus?.installing);
   const isUpdating = Boolean(updatingEngine || engineStatus?.updating);
+  const isSpotdlUpdating = Boolean(spotdlUpdating || engineStatus?.spotdlUpdating);
 
   const isDownloadActive = activeSection === 'download';
   const isQueueActive = activeSection === 'queue';
@@ -333,10 +338,16 @@ export function AppleSidebar({
 
       {/* Bottom Controls: Engine Alert (when needed) + Settings */}
       <div className="mt-4 flex flex-col gap-2.5 border-t border-black/[0.07] pt-3 dark:border-white/[0.08]">
-        {!isCollapsed && (isInstalling || isUpdating) && (
+        {!isCollapsed && (isInstalling || isUpdating || isSpotdlUpdating) && (
           <div className="flex items-center gap-1.5 px-2 text-[11px] font-medium text-[#6E6E73] dark:text-[#98989D]">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[#007AFF] dark:text-[#0A84FF]" />
-            <span>{isUpdating ? 'Updating yt-dlp...' : 'Installing yt-dlp & FFmpeg...'}</span>
+            <span>
+              {isUpdating
+                ? 'Updating yt-dlp...'
+                : isSpotdlUpdating
+                  ? 'Updating spotDL...'
+                  : 'Installing yt-dlp & FFmpeg...'}
+            </span>
           </div>
         )}
 
@@ -381,6 +392,28 @@ export function AppleSidebar({
                 className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#007AFF]/[0.08] px-2.5 py-1.5 text-[11px] font-semibold text-[#007AFF] hover:bg-[#007AFF]/[0.14] dark:bg-[#0A84FF]/15 dark:text-[#66B2FF]"
               >
                 <span className="truncate">Update yt-dlp</span>
+                <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            </HoverHelpText>
+          )}
+
+        {!isCollapsed &&
+          !isSpotdlUpdating &&
+          onUpdateSpotdl &&
+          engineStatus?.spotdlEnabled &&
+          engineStatus.spotdlReady &&
+          engineStatus.spotdlUpdateAvailable && (
+            <HoverHelpText
+              side="right"
+              description="Install the latest spotDL release"
+              className="w-full shrink-0"
+            >
+              <button
+                type="button"
+                onClick={onUpdateSpotdl}
+                className="flex w-full items-center justify-between gap-2 rounded-xl bg-[#1DB954]/[0.1] px-2.5 py-1.5 text-[11px] font-semibold text-[#188C40] hover:bg-[#1DB954]/[0.18] dark:bg-[#1DB954]/18 dark:text-[#30D158]"
+              >
+                <span className="truncate">Update spotDL</span>
                 <ArrowUpCircle className="h-3.5 w-3.5 shrink-0" />
               </button>
             </HoverHelpText>

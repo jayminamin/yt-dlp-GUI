@@ -19,6 +19,7 @@ import {
   type SpotdlLyricsProvider,
 } from './shared/types.ts';
 import {
+  checkForSpotdlUpdate,
   checkForYtdlpUpdate,
   ensureFfmpegBinary,
   ensureSpotdlBinary,
@@ -37,6 +38,7 @@ import {
   setSpotifyCredentials,
   startEngineLifecycle,
   updateManagedYtdlp,
+  updateSpotdlEngine,
 } from './server/engine.ts';
 import {
   cancelJob,
@@ -739,6 +741,37 @@ export async function createAppServer(): Promise<express.Express> {
           error instanceof Error
             ? error.message
             : 'Automatic spotDL setup failed. You can install it via "pip install spotdl".',
+      });
+    }
+  });
+
+  app.post('/api/engine/spotdl/update', async (_req, res) => {
+    try {
+      const status = await updateSpotdlEngine();
+      res.json(status);
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to update spotDL. Check network connectivity.',
+      });
+    }
+  });
+
+  app.post('/api/engine/spotdl/check-update', async (_req, res) => {
+    try {
+      const result = await checkForSpotdlUpdate(true);
+      res.json({
+        ...result.status,
+        checkError: result.checkError,
+      });
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to check for spotDL updates.',
       });
     }
   });

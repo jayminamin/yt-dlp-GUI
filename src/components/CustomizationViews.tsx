@@ -795,11 +795,22 @@ export function FileNamingMetadataView({
 export function SpotdlPresetSettingsView({
   settings,
   onUpdateSettings,
-}: SettingsSectionProps) {
+  disabled = false,
+}: SettingsSectionProps & { disabled?: boolean }) {
   const sp = { ...DEFAULT_SPOTDL_SETTINGS, ...(settings.spotdl ?? {}) };
 
   return (
-    <GroupedCard title="Spotify (spotDL)" icon={Disc3} iconColor="#1DB954">
+    <GroupedCard
+      title="Spotify (spotDL)"
+      icon={Disc3}
+      iconColor="#1DB954"
+      disabled={disabled}
+      footer={
+        disabled
+          ? 'Turn on Enable Spotify Downloads in Settings to customize these options.'
+          : undefined
+      }
+    >
       <SettingRow
         title="Audio Source"
         description="Platform spotDL searches to match each Spotify track"
@@ -807,6 +818,7 @@ export function SpotdlPresetSettingsView({
           <AppleSelect
             id="mf-preset-spotdl-audio"
             ariaLabel="spotDL Audio Source"
+            disabled={disabled}
             value={sp.audioProvider}
             onChange={(val) =>
               onUpdateSettings((prev) => ({
@@ -834,6 +846,7 @@ export function SpotdlPresetSettingsView({
         description="Fetch and embed lyrics or save synced lyrics with Spotify tracks"
         control={
           <AppleSwitch
+            disabled={disabled}
             checked={sp.lyricsEnabled}
             label="Download Lyrics"
             onChange={(lyricsEnabled) =>
@@ -857,7 +870,7 @@ export function SpotdlPresetSettingsView({
           <AppleSelect
             id="mf-preset-spotdl-lyrics"
             ariaLabel="spotDL Lyrics Source"
-            disabled={!sp.lyricsEnabled}
+            disabled={disabled || !sp.lyricsEnabled}
             value={sp.lyricsProvider}
             onChange={(val) =>
               onUpdateSettings((prev) => ({
@@ -897,8 +910,12 @@ export function GlobalSettingsView({
   onToggleAutoCheckUpdates,
   onToggleSpotdl,
   onInstallSpotdl,
+  onUpdateSpotdl,
+  onCheckSpotdlUpdates,
   onSaveSpotifyCredentials,
   spotdlBusy = false,
+  spotdlUpdating = false,
+  spotdlCheckingUpdates = false,
   isDark,
   onSelectTheme,
 }: {
@@ -917,12 +934,16 @@ export function GlobalSettingsView({
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onToggleSpotdl?: (enabled: boolean) => void;
   onInstallSpotdl?: () => void;
+  onUpdateSpotdl?: () => void;
+  onCheckSpotdlUpdates?: () => void;
   onSaveSpotifyCredentials?: (payload: {
     clientId?: string;
     clientSecret?: string;
     clear?: boolean;
   }) => Promise<void> | void;
   spotdlBusy?: boolean;
+  spotdlUpdating?: boolean;
+  spotdlCheckingUpdates?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
 }) {
@@ -938,6 +959,10 @@ export function GlobalSettingsView({
   const isChecking = Boolean(checkingUpdates || engineStatus?.checkingUpdate);
   const spotdlEnabled = Boolean(engineStatus?.spotdlEnabled);
   const spotdlInstalling = Boolean(spotdlBusy || engineStatus?.spotdlInstalling);
+  const isSpotdlUpdating = Boolean(spotdlUpdating || engineStatus?.spotdlUpdating);
+  const isSpotdlChecking = Boolean(
+    spotdlCheckingUpdates || engineStatus?.spotdlCheckingUpdate,
+  );
 
   const handleSaveCreds = async () => {
     if (!onSaveSpotifyCredentials) return;
@@ -1192,7 +1217,7 @@ export function GlobalSettingsView({
 
         <SettingRow
           title="Automatic Update Checks"
-          description="Periodically checks for new yt-dlp releases and prompts you before updating"
+          description="Periodically checks for new yt-dlp and spotDL releases and prompts you before updating"
           icon={RefreshCw}
           iconColor="#5856D6"
           control={
@@ -1270,121 +1295,181 @@ export function GlobalSettingsView({
             }
           />
 
-          {spotdlEnabled && (
+          <SettingRow
+            title="spotDL Engine"
+            disabled={!spotdlEnabled}
+            description={
+              !spotdlEnabled
+                ? 'Enable Spotify Downloads above to manage and update spotDL'
+                : engineStatus?.spotdlInstallError
+                  ? engineStatus.spotdlInstallError
+                  : engineStatus?.spotdlReady
+                    ? `Ready via ${
+                        engineStatus.spotdlSource === 'path'
+                          ? 'system PATH'
+                          : engineStatus.spotdlSource === 'bundled'
+                            ? 'bundled binary'
+                            : 'managed download'
+                      }`
+                    : 'Searches system PATH first, then downloads the standalone binary automatically'
+            }
+            icon={Download}
+            iconColor="#30D158"
+            control={
+              <div className="flex items-center justify-end gap-2">
+                {spotdlEnabled &&
+                  engineStatus?.spotdlReady &&
+                  engineStatus.spotdlVersion && (
+                    <span className="hidden text-xs text-[#6E6E73] tabular-nums sm:inline dark:text-[#98989D]">
+                      v{engineStatus.spotdlVersion}
+                    </span>
+                  )}
+                {!spotdlEnabled ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-60 sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                    <span className="sm:hidden">Check Updates</span>
+                    <span className="hidden sm:inline">Check for Updates</span>
+                  </button>
+                ) : spotdlInstalling ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Setting up...</span>
+                  </span>
+                ) : isSpotdlUpdating ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Updating...</span>
+                  </span>
+                ) : engineStatus?.spotdlReady &&
+                  engineStatus.spotdlUpdateAvailable &&
+                  onUpdateSpotdl ? (
+                  <button
+                    type="button"
+                    onClick={onUpdateSpotdl}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                  >
+                    <ArrowUpCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                    <span className="sm:hidden">Update</span>
+                    <span className="hidden sm:inline">
+                      Update to v{engineStatus.latestSpotdlVersion}
+                    </span>
+                  </button>
+                ) : engineStatus?.spotdlReady && onCheckSpotdlUpdates ? (
+                  <button
+                    type="button"
+                    disabled={isSpotdlChecking}
+                    onClick={onCheckSpotdlUpdates}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:opacity-60 sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap shrink-0"
+                  >
+                    {isSpotdlChecking ? (
+                      <>
+                        <Loader2 className="h-3 w-3 animate-spin sm:h-3.5 sm:w-3.5" />
+                        <span>Checking...</span>
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                        <span className="sm:hidden">Check Updates</span>
+                        <span className="hidden sm:inline">Check for Updates</span>
+                      </>
+                    )}
+                  </button>
+                ) : engineStatus?.spotdlReady ? (
+                  <span className="text-[11px] font-semibold tabular-nums text-[#248A3D] sm:text-xs dark:text-[#30D158]">
+                    Ready{engineStatus.spotdlVersion ? ` · v${engineStatus.spotdlVersion}` : ''}
+                  </span>
+                ) : (
+                  onInstallSpotdl && (
+                    <button
+                      type="button"
+                      onClick={onInstallSpotdl}
+                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                    >
+                      <span>Retry Setup</span>
+                    </button>
+                  )
+                )}
+              </div>
+            }
+          />
+
+          {onSaveSpotifyCredentials && (
             <>
               <SettingRow
-                title="spotDL Engine"
+                title="Spotify Client ID"
+                disabled={!spotdlEnabled}
                 description={
-                  engineStatus?.spotdlInstallError
-                    ? engineStatus.spotdlInstallError
-                    : engineStatus?.spotdlReady
-                      ? `Ready via ${
-                          engineStatus.spotdlSource === 'path'
-                            ? 'system PATH'
-                            : engineStatus.spotdlSource === 'bundled'
-                              ? 'bundled binary'
-                              : 'managed download'
-                        }`
-                      : 'Searches system PATH first, then downloads the standalone binary automatically'
+                  engineStatus?.spotifyCredentialsConfigured
+                    ? `Saved (${engineStatus.spotifyClientIdPreview}). Optional — prevents shared API rate limits.`
+                    : 'Optional developer key to avoid rate limits on large playlists'
                 }
-                icon={Download}
-                iconColor="#30D158"
+                icon={KeyRound}
+                iconColor="#34C759"
                 control={
-                  <div className="flex items-center justify-end gap-2">
-                    {spotdlInstalling ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#007AFF] sm:text-xs dark:text-[#0A84FF] whitespace-nowrap shrink-0">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        <span>Setting up...</span>
-                      </span>
-                    ) : engineStatus?.spotdlReady ? (
-                      <span className="text-[11px] font-semibold tabular-nums text-[#248A3D] sm:text-xs dark:text-[#30D158]">
-                        Ready{engineStatus.spotdlVersion ? ` · v${engineStatus.spotdlVersion}` : ''}
-                      </span>
-                    ) : (
-                      onInstallSpotdl && (
-                        <button
-                          type="button"
-                          onClick={onInstallSpotdl}
-                          className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
-                        >
-                          <span>Retry Setup</span>
-                        </button>
-                      )
+                  <input
+                    type="text"
+                    disabled={!spotdlEnabled}
+                    value={spotifyClientIdInput}
+                    onChange={(e) => setSpotifyClientIdInput(e.target.value)}
+                    placeholder={
+                      engineStatus?.spotifyCredentialsConfigured
+                        ? engineStatus.spotifyClientIdPreview
+                        : 'Paste Client ID'
+                    }
+                    autoComplete="off"
+                    className={inputClass}
+                  />
+                }
+              />
+
+              <SettingRow
+                title="Spotify Client Secret"
+                disabled={!spotdlEnabled}
+                description="Stored locally on this device and passed directly to spotDL"
+                control={
+                  <div className="flex items-center justify-end gap-1.5">
+                    <input
+                      type="password"
+                      disabled={!spotdlEnabled}
+                      value={spotifyClientSecretInput}
+                      onChange={(e) => setSpotifyClientSecretInput(e.target.value)}
+                      placeholder={
+                        engineStatus?.spotifyCredentialsConfigured
+                          ? '••••••••••••'
+                          : 'Paste Client Secret'
+                      }
+                      autoComplete="off"
+                      className="h-7 w-28 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-40 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
+                    />
+                    <button
+                      type="button"
+                      disabled={
+                        !spotdlEnabled ||
+                        savingSpotifyCreds ||
+                        (!spotifyClientIdInput.trim() && !spotifyClientSecretInput.trim())
+                      }
+                      onClick={() => void handleSaveCreds()}
+                      className="inline-flex h-7 items-center rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
+                    >
+                      Save
+                    </button>
+                    {engineStatus?.spotifyCredentialsConfigured && (
+                      <button
+                        type="button"
+                        disabled={!spotdlEnabled || savingSpotifyCreds}
+                        onClick={() => void handleClearCreds()}
+                        className="inline-flex h-7 items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#6E6E73] hover:bg-[#E5E7EB] hover:text-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-45 sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#98989D] dark:hover:bg-[#34343B] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
+                      >
+                        Clear
+                      </button>
                     )}
                   </div>
                 }
               />
-
-              {onSaveSpotifyCredentials && (
-                <>
-                  <SettingRow
-                    title="Spotify Client ID"
-                    description={
-                      engineStatus?.spotifyCredentialsConfigured
-                        ? `Saved (${engineStatus.spotifyClientIdPreview}). Optional — prevents shared API rate limits.`
-                        : 'Optional developer key to avoid rate limits on large playlists'
-                    }
-                    icon={KeyRound}
-                    iconColor="#34C759"
-                    control={
-                      <input
-                        type="text"
-                        value={spotifyClientIdInput}
-                        onChange={(e) => setSpotifyClientIdInput(e.target.value)}
-                        placeholder={
-                          engineStatus?.spotifyCredentialsConfigured
-                            ? engineStatus.spotifyClientIdPreview
-                            : 'Paste Client ID'
-                        }
-                        autoComplete="off"
-                        className={inputClass}
-                      />
-                    }
-                  />
-
-                  <SettingRow
-                    title="Spotify Client Secret"
-                    description="Stored locally on this device and passed directly to spotDL"
-                    control={
-                      <div className="flex items-center justify-end gap-1.5">
-                        <input
-                          type="password"
-                          value={spotifyClientSecretInput}
-                          onChange={(e) => setSpotifyClientSecretInput(e.target.value)}
-                          placeholder={
-                            engineStatus?.spotifyCredentialsConfigured
-                              ? '••••••••••••'
-                              : 'Paste Client Secret'
-                          }
-                          autoComplete="off"
-                          className="h-7 w-28 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none sm:h-8 sm:w-40 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
-                        />
-                        <button
-                          type="button"
-                          disabled={
-                            savingSpotifyCreds ||
-                            (!spotifyClientIdInput.trim() && !spotifyClientSecretInput.trim())
-                          }
-                          onClick={() => void handleSaveCreds()}
-                          className="inline-flex h-7 items-center rounded-lg bg-[#007AFF] px-2.5 text-[11px] font-semibold text-white hover:bg-[#0066D6] disabled:opacity-45 sm:h-8 sm:px-3 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap shrink-0"
-                        >
-                          Save
-                        </button>
-                        {engineStatus?.spotifyCredentialsConfigured && (
-                          <button
-                            type="button"
-                            disabled={savingSpotifyCreds}
-                            onClick={() => void handleClearCreds()}
-                            className="inline-flex h-7 items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#6E6E73] hover:bg-[#E5E7EB] hover:text-[#1D1D1F] disabled:opacity-45 sm:h-8 sm:px-2.5 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#98989D] dark:hover:bg-[#34343B] dark:hover:text-[#F5F5F7] whitespace-nowrap shrink-0"
-                          >
-                            Clear
-                          </button>
-                        )}
-                      </div>
-                    }
-                  />
-                </>
-              )}
             </>
           )}
         </GroupedCard>

@@ -25,6 +25,7 @@ import {
   browseSaveFolder,
   cancelDownloadJob,
   checkMediaEngineUpdates,
+  checkSpotdlEngineUpdates,
   clearFinishedDownloadJobs,
   enqueueDownloads,
   fetchConnectivityStatus,
@@ -40,6 +41,7 @@ import {
   updateEnginePreferences,
   updateMediaEngine,
   updateSaveFolder,
+  updateSpotdlEngine,
 } from './lib/api';
 import { isValidMediaLink, parseBatchLinks } from './lib/batchLinks';
 
@@ -52,6 +54,7 @@ const DRAFT_SETTINGS_KEY = 'mediaforge.draftSettings.v2';
 const CUSTOM_MANUAL_SETTINGS_KEY = 'mediaforge.customManualSettings.v2';
 const THEME_KEY = 'mediaforge.theme.v1';
 const DISMISSED_UPDATE_KEY = 'mediaforge.dismissedYtdlpVersion.v1';
+const DISMISSED_SPOTDL_UPDATE_KEY = 'mediaforge.dismissedSpotdlVersion.v1';
 export const CUSTOM_PRESET_ID = 'custom';
 
 const LEGACY_PRESET_ID_MAP: Record<string, string> = {
@@ -377,6 +380,8 @@ export default function App() {
   const [engineLoading, setEngineLoading] = useState(true);
   const [installingEngine, setInstallingEngine] = useState(false);
   const [spotdlBusy, setSpotdlBusy] = useState(false);
+  const [spotdlUpdating, setSpotdlUpdating] = useState(false);
+  const [spotdlCheckingUpdates, setSpotdlCheckingUpdates] = useState(false);
   const [updatingEngine, setUpdatingEngine] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(() => {
@@ -387,6 +392,14 @@ export default function App() {
     }
   });
   const [forcePromptVersion, setForcePromptVersion] = useState<string | null>(null);
+  const [dismissedSpotdlUpdateVersion, setDismissedSpotdlUpdateVersion] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(DISMISSED_SPOTDL_UPDATE_KEY);
+    } catch {
+      return null;
+    }
+  });
+  const [forceSpotdlPromptVersion, setForceSpotdlPromptVersion] = useState<string | null>(null);
   const prevEngineReadyRef = useRef<boolean | null>(null);
 
   const [browserOnline, setBrowserOnline] = useState<boolean>(() =>
@@ -589,7 +602,9 @@ export default function App() {
       !engineStatus?.installing &&
       !engineStatus?.updating &&
       !engineStatus?.checkingUpdate &&
-      !engineStatus?.spotdlInstalling
+      !engineStatus?.spotdlInstalling &&
+      !engineStatus?.spotdlUpdating &&
+      !engineStatus?.spotdlCheckingUpdate
     ) {
       return;
     }
@@ -621,6 +636,8 @@ export default function App() {
     engineStatus?.updating,
     engineStatus?.checkingUpdate,
     engineStatus?.spotdlInstalling,
+    engineStatus?.spotdlUpdating,
+    engineStatus?.spotdlCheckingUpdate,
     showToast,
   ]);
 
@@ -744,8 +761,8 @@ export default function App() {
       setEngineStatus(status);
       showToast(
         enabled
-          ? 'Automatic yt-dlp update checks enabled.'
-          : 'Automatic yt-dlp update checks paused.',
+          ? 'Automatic engine update checks enabled.'
+          : 'Automatic engine update checks paused.',
       );
     } catch (err) {
       showToast(
@@ -797,6 +814,85 @@ export default function App() {
     }
   };
 
+  const handleUpdateSpotdl = async () => {
+    if (isOffline) {
+      showToast("You're offline. Reconnect to update spotDL.", 'error');
+      return;
+    }
+    setSpotdlUpdating(true);
+    try {
+      const status = await updateSpotdlEngine();
+      setEngineStatus(status);
+      setForceSpotdlPromptVersion(null);
+      if (status.latestSpotdlVersion) {
+        try {
+          localStorage.removeItem(DISMISSED_SPOTDL_UPDATE_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        setDismissedSpotdlUpdateVersion(null);
+      }
+      showToast(
+        status.spotdlVersion
+          ? `spotDL updated to v${status.spotdlVersion}.`
+          : 'spotDL updated to the latest version.',
+      );
+    } catch (err) {
+      void checkConnectivity(true);
+      showToast(
+        err instanceof Error ? err.message : 'Unable to update spotDL.',
+        'error',
+      );
+    } finally {
+      setSpotdlUpdating(false);
+    }
+  };
+
+  const handleCheckSpotdlUpdates = async () => {
+    if (isOffline) {
+      showToast("You're offline. Reconnect to check for updates.", 'error');
+      return;
+    }
+    setSpotdlCheckingUpdates(true);
+    try {
+      const result = await checkSpotdlEngineUpdates();
+      setEngineStatus(result);
+      if (result.checkError) {
+        void checkConnectivity(true);
+        showToast(result.checkError, 'error');
+      } else if (result.spotdlUpdateAvailable && result.latestSpotdlVersion) {
+        setForceSpotdlPromptVersion(result.latestSpotdlVersion);
+        showToast(`spotDL v${result.latestSpotdlVersion} is available.`);
+      } else {
+        showToast(
+          result.spotdlVersion
+            ? `spotDL is up to date (v${result.spotdlVersion}).`
+            : 'spotDL is up to date.',
+        );
+      }
+    } catch (err) {
+      void checkConnectivity(true);
+      showToast(
+        err instanceof Error ? err.message : 'Could not check for spotDL updates.',
+        'error',
+      );
+    } finally {
+      setSpotdlCheckingUpdates(false);
+    }
+  };
+
+  const handleDismissSpotdlUpdatePrompt = () => {
+    const version = engineStatus?.latestSpotdlVersion;
+    setForceSpotdlPromptVersion(null);
+    if (!version) return;
+    setDismissedSpotdlUpdateVersion(version);
+    try {
+      localStorage.setItem(DISMISSED_SPOTDL_UPDATE_KEY, version);
+    } catch {
+      // Ignore storage error
+    }
+  };
+
   const handleSaveSpotifyCredentials = async (payload: {
     clientId?: string;
     clientSecret?: string;
@@ -827,6 +923,16 @@ export default function App() {
       ((engineStatus.autoCheckUpdates &&
         dismissedUpdateVersion !== engineStatus.latestYtdlpVersion) ||
         forcePromptVersion === engineStatus.latestYtdlpVersion),
+  );
+
+  const showSpotdlUpdatePrompt = Boolean(
+    engineStatus?.spotdlEnabled &&
+      engineStatus.spotdlReady &&
+      engineStatus.spotdlUpdateAvailable &&
+      engineStatus.latestSpotdlVersion &&
+      ((engineStatus.autoCheckUpdates &&
+        dismissedSpotdlUpdateVersion !== engineStatus.latestSpotdlVersion) ||
+        forceSpotdlPromptVersion === engineStatus.latestSpotdlVersion),
   );
 
   const [folderExplorerTarget, setFolderExplorerTarget] = useState<
@@ -1715,6 +1821,8 @@ export default function App() {
         updatingEngine={updatingEngine}
         onInstallEngine={() => void handleInstallEngine()}
         onUpdateEngine={() => void handleUpdateEngine()}
+        spotdlUpdating={spotdlUpdating}
+        onUpdateSpotdl={() => void handleUpdateSpotdl()}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -1807,6 +1915,51 @@ export default function App() {
                   className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#007AFF] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#0066D6] disabled:opacity-60 sm:h-8 sm:px-3.5 sm:text-xs dark:bg-[#0A84FF] whitespace-nowrap"
                 >
                   {updatingEngine || engineStatus.updating ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Updating...</span>
+                    </>
+                  ) : (
+                    <span>Update Now</span>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+          {showSpotdlUpdatePrompt && engineStatus && (
+            <div
+              role="region"
+              aria-label="spotDL update available"
+              className="mb-3.5 flex flex-col gap-2.5 rounded-xl border border-[#1DB954]/30 bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:p-4 dark:border-[#1DB954]/35 dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]"
+            >
+              <div className="flex items-start gap-2.5 sm:gap-3 min-w-0">
+                <SquircleIcon icon={ArrowUpCircle} color="#1DB954" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-[#1D1D1F] sm:text-[13px] dark:text-[#F5F5F7]">
+                    spotDL Update Available (v{engineStatus.latestSpotdlVersion})
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
+                    A new version of spotDL was released (you have v{engineStatus.spotdlVersion}). Would you like to update now?
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={spotdlUpdating || engineStatus.spotdlUpdating}
+                  onClick={handleDismissSpotdlUpdatePrompt}
+                  className="inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-medium text-[#6E6E73] hover:bg-black/[0.05] hover:text-[#1D1D1F] disabled:opacity-50 sm:h-8 sm:px-3 sm:text-xs dark:text-[#98989D] dark:hover:bg-white/[0.07] dark:hover:text-[#F5F5F7] whitespace-nowrap"
+                >
+                  Not Now
+                </button>
+                <button
+                  type="button"
+                  disabled={spotdlUpdating || engineStatus.spotdlUpdating}
+                  onClick={() => void handleUpdateSpotdl()}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#1DB954] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#189E47] disabled:opacity-60 sm:h-8 sm:px-3.5 sm:text-xs whitespace-nowrap"
+                >
+                  {spotdlUpdating || engineStatus.spotdlUpdating ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       <span>Updating...</span>
@@ -1945,8 +2098,12 @@ export default function App() {
               onToggleAutoCheckUpdates={(enabled) => void handleToggleAutoCheckUpdates(enabled)}
               onToggleSpotdl={(enabled) => void handleToggleSpotdl(enabled)}
               onInstallSpotdl={() => void handleInstallSpotdl()}
+              onUpdateSpotdl={() => void handleUpdateSpotdl()}
+              onCheckSpotdlUpdates={() => void handleCheckSpotdlUpdates()}
               onSaveSpotifyCredentials={handleSaveSpotifyCredentials}
               spotdlBusy={spotdlBusy}
+              spotdlUpdating={spotdlUpdating}
+              spotdlCheckingUpdates={spotdlCheckingUpdates}
               isDark={isDark}
               onSelectTheme={setIsDark}
               isSmallViewport={isSmallViewport}

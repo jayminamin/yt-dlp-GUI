@@ -91,12 +91,6 @@ function execSpotdlVersion(binPath: string): Promise<string | null> {
 }
 
 export async function findSpotdlBinary(localBinDir: string): Promise<SpotdlBinaryInfo | null> {
-  const systemCandidate = process.platform === 'win32' ? 'spotdl.exe' : 'spotdl';
-  const sysVer = await execSpotdlVersion(systemCandidate);
-  if (sysVer) {
-    return { binPath: systemCandidate, version: sysVer, source: 'path' };
-  }
-
   const managed = getManagedSpotdlPath(localBinDir);
   if (fs.existsSync(managed)) {
     const ver = await execSpotdlVersion(managed);
@@ -113,7 +107,71 @@ export async function findSpotdlBinary(localBinDir: string): Promise<SpotdlBinar
     }
   }
 
+  const systemCandidate = process.platform === 'win32' ? 'spotdl.exe' : 'spotdl';
+  const sysVer = await execSpotdlVersion(systemCandidate);
+  if (sysVer) {
+    return { binPath: systemCandidate, version: sysVer, source: 'path' };
+  }
+
   return null;
+}
+
+export async function fetchLatestSpotdlRelease(): Promise<{
+  version: string;
+  releaseUrl: string;
+}> {
+  try {
+    const redirectRes = await fetch(
+      'https://github.com/spotDL/spotify-downloader/releases/latest',
+      {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(12000),
+      },
+    );
+    const location = redirectRes.headers.get('location');
+    if (location) {
+      const match = location.match(/\/releases\/tag\/([^/?#]+)/i);
+      if (match && match[1]) {
+        const version = decodeURIComponent(match[1]).replace(/^v/i, '');
+        return {
+          version,
+          releaseUrl: `https://github.com/spotDL/spotify-downloader/releases/tag/${encodeURIComponent(match[1])}`,
+        };
+      }
+    }
+  } catch {
+    // Fall back to GitHub REST API below
+  }
+
+  const apiRes = await fetch(
+    'https://api.github.com/repos/spotDL/spotify-downloader/releases/latest',
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'MediaForge',
+      },
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+  if (!apiRes.ok) {
+    throw new Error(`spotDL update check returned status ${apiRes.status}`);
+  }
+  const json = (await apiRes.json()) as {
+    tag_name?: unknown;
+    html_url?: unknown;
+  };
+  const tag = typeof json.tag_name === 'string' ? json.tag_name.trim() : '';
+  if (!tag) {
+    throw new Error('Latest spotDL release tag was unavailable.');
+  }
+  return {
+    version: tag.replace(/^v/i, ''),
+    releaseUrl:
+      typeof json.html_url === 'string'
+        ? json.html_url
+        : `https://github.com/spotDL/spotify-downloader/releases/tag/${encodeURIComponent(tag)}`,
+  };
 }
 
 interface GithubReleaseAsset {

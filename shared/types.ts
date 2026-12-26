@@ -276,7 +276,12 @@ export interface EngineStatus {
   spotdlVersion: string | null;
   spotdlSource: 'path' | 'managed' | 'bundled' | null;
   spotdlInstalling: boolean;
+  spotdlUpdating: boolean;
+  spotdlCheckingUpdate: boolean;
   spotdlInstallError: string | null;
+  latestSpotdlVersion: string | null;
+  spotdlUpdateAvailable: boolean;
+  spotdlUpdateReleaseUrl: string | null;
   spotifyCredentialsConfigured: boolean;
   spotifyClientIdPreview: string;
 }

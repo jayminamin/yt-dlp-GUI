@@ -14,6 +14,7 @@ import {
   sanitizeTimestamp,
 } from './security.ts';
 import {
+  fetchLatestSpotdlRelease,
   findSpotdlBinary,
   installManagedSpotdl,
   type SpotdlBinaryInfo,
@@ -62,8 +63,15 @@ let activeInstallPromise: Promise<EngineStatus> | null = null;
 let activeUpdatePromise: Promise<EngineStatus> | null = null;
 let activeCheckPromise: Promise<{ status: EngineStatus; checkError: string | null }> | null = null;
 let isSpotdlInstalling = false;
+let isSpotdlUpdating = false;
+let isSpotdlCheckingUpdate = false;
 let spotdlInstallError: string | null = null;
+let latestSpotdlVersion: string | null = null;
+let spotdlUpdateReleaseUrl: string | null = null;
+let lastSpotdlUpdateCheckAt: number | null = null;
 let activeSpotdlInstallPromise: Promise<EngineStatus> | null = null;
+let activeSpotdlUpdatePromise: Promise<EngineStatus> | null = null;
+let activeSpotdlCheckPromise: Promise<{ status: EngineStatus; checkError: string | null }> | null = null;
 let cachedSpotdlInfo: SpotdlBinaryInfo | null = null;
 let lifecycleStarted = false;
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
@@ -155,6 +163,9 @@ export async function setSpotdlEnabled(enabled: boolean): Promise<EngineStatus> 
     const existing = await findSpotdlBinary(LOCAL_BIN_DIR);
     if (existing) {
       cachedSpotdlInfo = existing;
+      if (autoCheckUpdates && !lastSpotdlUpdateCheckAt) {
+        void checkForSpotdlUpdate(false);
+      }
     } else {
       void installSpotdlEngine().catch(() => {
         // Error surfaced in EngineStatus.spotdlInstallError
@@ -219,6 +230,77 @@ export async function installSpotdlEngine(): Promise<EngineStatus> {
   })();
 
   return activeSpotdlInstallPromise;
+}
+
+export async function updateSpotdlEngine(): Promise<EngineStatus> {
+  if (activeSpotdlUpdatePromise) {
+    return activeSpotdlUpdatePromise;
+  }
+  if (activeSpotdlInstallPromise) {
+    return activeSpotdlInstallPromise;
+  }
+
+  activeSpotdlUpdatePromise = (async () => {
+    isSpotdlUpdating = true;
+    spotdlInstallError = null;
+    try {
+      const updated = await installManagedSpotdl(LOCAL_BIN_DIR);
+      cachedSpotdlInfo = updated;
+      latestSpotdlVersion = updated.version;
+      lastSpotdlUpdateCheckAt = Date.now();
+      return await getEngineStatus();
+    } catch (error) {
+      spotdlInstallError =
+        error instanceof Error
+          ? error.message
+          : 'Unable to update spotDL automatically. You can run "pip install --upgrade spotdl".';
+      throw error;
+    } finally {
+      isSpotdlUpdating = false;
+      activeSpotdlUpdatePromise = null;
+    }
+  })();
+
+  return activeSpotdlUpdatePromise;
+}
+
+export async function checkForSpotdlUpdate(
+  force = false,
+): Promise<{ status: EngineStatus; checkError: string | null }> {
+  if (activeSpotdlCheckPromise) {
+    return activeSpotdlCheckPromise;
+  }
+
+  const recentlyChecked =
+    !force &&
+    lastSpotdlUpdateCheckAt !== null &&
+    Date.now() - lastSpotdlUpdateCheckAt < 15 * 60 * 1000;
+
+  if (recentlyChecked) {
+    return { status: await getEngineStatus(), checkError: null };
+  }
+
+  isSpotdlCheckingUpdate = true;
+  activeSpotdlCheckPromise = (async () => {
+    let checkError: string | null = null;
+    try {
+      const release = await fetchLatestSpotdlRelease();
+      latestSpotdlVersion = release.version;
+      spotdlUpdateReleaseUrl = release.releaseUrl;
+      lastSpotdlUpdateCheckAt = Date.now();
+    } catch (error) {
+      checkError =
+        error instanceof Error
+          ? error.message
+          : 'Could not reach the spotDL update server.';
+    } finally {
+      isSpotdlCheckingUpdate = false;
+      activeSpotdlCheckPromise = null;
+    }
+    return { status: await getEngineStatus(), checkError };
+  })();
+
+  return activeSpotdlCheckPromise;
 }
 
 export async function ensureSpotdlBinary(): Promise<SpotdlBinaryInfo | null> {
@@ -471,6 +553,11 @@ export async function getEngineStatus(): Promise<EngineStatus> {
 
   const effectiveSpotdl = spotdlEnabled ? spotdlInfo : null;
   const spotdlSource: SpotdlSource = effectiveSpotdl ? effectiveSpotdl.source : null;
+  const spotdlUpdateAvailable = Boolean(
+    spotdlEnabled &&
+      effectiveSpotdl?.version &&
+      isNewerYtdlpVersion(latestSpotdlVersion, effectiveSpotdl.version),
+  );
 
   return {
     ytdlpReady,
@@ -500,7 +587,12 @@ export async function getEngineStatus(): Promise<EngineStatus> {
     spotdlVersion: effectiveSpotdl?.version ?? null,
     spotdlSource,
     spotdlInstalling: isSpotdlInstalling,
+    spotdlUpdating: isSpotdlUpdating,
+    spotdlCheckingUpdate: isSpotdlCheckingUpdate,
     spotdlInstallError,
+    latestSpotdlVersion,
+    spotdlUpdateAvailable,
+    spotdlUpdateReleaseUrl,
     spotifyCredentialsConfigured: Boolean(spotifyClientId && spotifyClientSecret),
     spotifyClientIdPreview: maskClientId(spotifyClientId),
   };
@@ -842,7 +934,10 @@ export function startEngineLifecycle(): void {
         // Error captured in installError for UI retry prompt
       }
     } else if (autoCheckUpdates) {
-      await checkForYtdlpUpdate(true);
+      await Promise.all([
+        checkForYtdlpUpdate(true),
+        spotdlEnabled ? checkForSpotdlUpdate(true) : Promise.resolve(),
+      ]);
     }
   })();
 
@@ -852,6 +947,9 @@ export function startEngineLifecycle(): void {
       const existing = await findYtdlpBinary();
       if (existing) {
         await checkForYtdlpUpdate(true);
+      }
+      if (spotdlEnabled) {
+        await checkForSpotdlUpdate(true);
       }
     })();
   }, UPDATE_CHECK_INTERVAL_MS);

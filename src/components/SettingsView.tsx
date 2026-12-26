@@ -52,12 +52,16 @@ interface SettingsViewProps {
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
   onToggleSpotdl?: (enabled: boolean) => void;
   onInstallSpotdl?: () => void;
+  onUpdateSpotdl?: () => void;
+  onCheckSpotdlUpdates?: () => void;
   onSaveSpotifyCredentials?: (payload: {
     clientId?: string;
     clientSecret?: string;
     clear?: boolean;
   }) => Promise<void> | void;
   spotdlBusy?: boolean;
+  spotdlUpdating?: boolean;
+  spotdlCheckingUpdates?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
   isSmallViewport?: boolean;
@@ -80,8 +84,12 @@ export function SettingsView({
   onToggleAutoCheckUpdates,
   onToggleSpotdl,
   onInstallSpotdl,
+  onUpdateSpotdl,
+  onCheckSpotdlUpdates,
   onSaveSpotifyCredentials,
   spotdlBusy = false,
+  spotdlUpdating = false,
+  spotdlCheckingUpdates = false,
   isDark,
   onSelectTheme,
   isSmallViewport = false,
@@ -168,12 +176,16 @@ export function SettingsView({
             onToggleAutoCheckUpdates={onToggleAutoCheckUpdates}
             onToggleSpotdl={onToggleSpotdl}
             onInstallSpotdl={onInstallSpotdl}
+            onUpdateSpotdl={onUpdateSpotdl}
+            onCheckSpotdlUpdates={onCheckSpotdlUpdates}
             onSaveSpotifyCredentials={onSaveSpotifyCredentials}
             spotdlBusy={spotdlBusy}
+            spotdlUpdating={spotdlUpdating}
+            spotdlCheckingUpdates={spotdlCheckingUpdates}
             isDark={isDark}
             onSelectTheme={onSelectTheme}
           />
-          <SupportedSitesFooter />
+          <SupportedSitesFooter spotdlEnabled={Boolean(engineStatus?.spotdlEnabled)} />
         </div>
       )}
     </div>

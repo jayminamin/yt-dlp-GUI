@@ -333,12 +333,11 @@ export function PresetsView({
         onUpdateSettings={onUpdateSettings}
       />
 
-      {spotdlEnabled && (
-        <SpotdlPresetSettingsView
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
-        />
-      )}
+      <SpotdlPresetSettingsView
+        settings={settings}
+        onUpdateSettings={onUpdateSettings}
+        disabled={!spotdlEnabled}
+      />
 
       {/* Source Behavior: Playlists & Live Streams */}
       <PlaylistsView
