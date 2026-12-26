@@ -19,6 +19,7 @@ import {
   Moon,
   Music,
   Network,
+  OctagonX,
   Radio,
   RefreshCw,
   Shield,
@@ -808,7 +809,7 @@ export function SpotdlPresetSettingsView({
       footer={
         disabled
           ? 'Turn on Enable Spotify Downloads in Settings to customize these options.'
-          : undefined
+          : 'spotDL automatically embeds cover art and track metadata into downloaded files.'
       }
     >
       <SettingRow
@@ -918,6 +919,9 @@ export function GlobalSettingsView({
   spotdlCheckingUpdates = false,
   isDark,
   onSelectTheme,
+  onTestQuitPrompt,
+  onStopAllOperations,
+  stoppingAll = false,
 }: {
   networkSettings: NetworkSettings;
   onUpdateNetworkSettings: (
@@ -946,6 +950,9 @@ export function GlobalSettingsView({
   spotdlCheckingUpdates?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
+  onTestQuitPrompt?: () => void;
+  onStopAllOperations?: () => void;
+  stoppingAll?: boolean;
 }) {
   const [spotifyClientIdInput, setSpotifyClientIdInput] = useState('');
   const [spotifyClientSecretInput, setSpotifyClientSecretInput] = useState('');
@@ -1272,11 +1279,48 @@ export function GlobalSettingsView({
           icon={Laptop}
           iconColor="#5856D6"
           control={
-            <span className="text-[11px] font-medium text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
-              {isDesktop ? 'Active' : 'Supported'}
-            </span>
+            <div className="flex items-center justify-end gap-2">
+              {!isDesktop && onTestQuitPrompt && (
+                <button
+                  type="button"
+                  onClick={onTestQuitPrompt}
+                  className="inline-flex h-7 items-center rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2.5 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] sm:h-8 sm:px-3 sm:text-xs dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap"
+                >
+                  Test Quit Prompt
+                </button>
+              )}
+              <span className="text-[11px] font-medium text-[#6E6E73] sm:text-xs dark:text-[#98989D]">
+                {isDesktop ? 'Active' : 'Supported'}
+              </span>
+            </div>
           }
         />
+
+        {onStopAllOperations && (
+          <SettingRow
+            title="Stop All Operations"
+            description="Force-kill any stuck downloads, queued jobs, or unresponsive link fetches immediately"
+            icon={OctagonX}
+            iconColor="#FF3B30"
+            control={
+              <button
+                type="button"
+                disabled={stoppingAll}
+                onClick={onStopAllOperations}
+                className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#FF3B30]/30 bg-[#FF3B30]/[0.1] px-2.5 text-[11px] font-semibold text-[#D70015] transition-colors hover:bg-[#FF3B30]/[0.18] disabled:opacity-50 sm:h-8 sm:px-3 sm:text-xs dark:border-[#FF453A]/35 dark:bg-[#FF453A]/15 dark:text-[#FF6961] dark:hover:bg-[#FF453A]/25 whitespace-nowrap"
+              >
+                {stoppingAll ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Stopping...</span>
+                  </>
+                ) : (
+                  <span>Stop All</span>
+                )}
+              </button>
+            }
+          />
+        )}
       </GroupedCard>
 
       {onToggleSpotdl && (

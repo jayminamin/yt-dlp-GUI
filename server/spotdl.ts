@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -33,6 +33,42 @@ export function isSpotifyUrl(rawUrl: string): boolean {
     return SPOTIFY_HOSTS.has(host) || host.endsWith('.spotify.com');
   } catch {
     return false;
+  }
+}
+
+export function validateSpotifyLinkSupport(
+  rawUrl: string,
+): { supported: true } | { supported: false; reason: string } {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'spotify.link' || host === 'spotify.app.link' || host.endsWith('.spotify.link')) {
+      return { supported: true };
+    }
+    const cleanPath = parsed.pathname.replace(/^\/intl-[a-z-]+/i, '').replace(/\/+$/, '');
+    if (!cleanPath || cleanPath === '/') {
+      return {
+        supported: false,
+        reason: 'Paste a specific Spotify track, album, playlist, or artist link.',
+      };
+    }
+    if (/^\/(track|album|playlist|artist|episode|show)\/[A-Za-z0-9]+/i.test(cleanPath)) {
+      return { supported: true };
+    }
+    if (/^\/(user|lyrics|search|genre|section|preferences|account|download|browse)\b/i.test(cleanPath)) {
+      return {
+        supported: false,
+        reason:
+          'That Spotify page cannot be downloaded. Use a track, album, playlist, or artist link instead.',
+      };
+    }
+    return {
+      supported: false,
+      reason:
+        'Unsupported Spotify link format. Use a track, album, playlist, or artist link.',
+    };
+  } catch {
+    return { supported: false, reason: 'Invalid Spotify link.' };
   }
 }
 
@@ -328,22 +364,410 @@ function formatSpotifyTitle(track: SpotdlTrackJson): string {
   return 'Spotify Track';
 }
 
+function cleanSpotifyUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    parsed.searchParams.delete('si');
+    parsed.searchParams.delete('nd');
+    parsed.searchParams.delete('utm_source');
+    parsed.searchParams.delete('utm_medium');
+    return parsed.toString();
+  } catch {
+    return rawUrl.trim();
+  }
+}
+
+function extractSpotdlErrorMessage(combined: string): string | null {
+  const lines = combined
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) return null;
+
+  const explicitError = [...lines]
+    .reverse()
+    .find((l) => /spotdl:\s*error:|error:|exception|traceback|keyerror|valueerror|not found/i.test(l));
+
+  return explicitError || lines[lines.length - 1] || null;
+}
+
+type SpotifyEntityType = 'track' | 'album' | 'playlist' | 'artist' | 'episode' | 'show';
+
+interface SpotifyEmbedTarget {
+  type: SpotifyEntityType;
+  id: string;
+  canonicalUrl: string;
+}
+
+function parseSpotifyEntityPath(rawUrl: string): SpotifyEmbedTarget | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const match = parsed.pathname.match(
+      /^(?:\/intl-[a-z-]+)?\/(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]+)/i,
+    );
+    if (!match) return null;
+    const type = match[1].toLowerCase() as SpotifyEntityType;
+    const id = match[2];
+    return {
+      type,
+      id,
+      canonicalUrl: `https://open.spotify.com/${type}/${id}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveSpotifyEmbedTarget(rawUrl: string): Promise<SpotifyEmbedTarget | null> {
+  const direct = parseSpotifyEntityPath(rawUrl);
+  if (direct) return direct;
+
+  try {
+    const parsed = new URL(rawUrl);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'spotify.link' || host === 'spotify.app.link' || host.endsWith('.spotify.link')) {
+      const res = await fetch(rawUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      const finalUrl = res.url || rawUrl;
+      try {
+        await res.body?.cancel();
+      } catch {
+        // ignore cancel error
+      }
+      return parseSpotifyEntityPath(finalUrl);
+    }
+  } catch {
+    // ignore redirect lookup errors
+  }
+
+  return null;
+}
+
+function pickBestCoverImage(entity: Record<string, unknown>): string | null {
+  const vi = entity.visualIdentity as { image?: unknown } | undefined;
+  const candidates: Array<{ url: string; width: number }> = [];
+
+  if (vi && Array.isArray(vi.image)) {
+    for (const item of vi.image) {
+      if (item && typeof item === 'object') {
+        const rec = item as { url?: unknown; maxWidth?: unknown; width?: unknown };
+        if (typeof rec.url === 'string' && rec.url.trim()) {
+          const w =
+            typeof rec.maxWidth === 'number'
+              ? rec.maxWidth
+              : typeof rec.width === 'number'
+                ? rec.width
+                : 0;
+          candidates.push({ url: rec.url.trim(), width: w });
+        }
+      }
+    }
+  }
+
+  const coverArt = entity.coverArt as { sources?: unknown } | undefined;
+  if (candidates.length === 0 && coverArt && Array.isArray(coverArt.sources)) {
+    for (const item of coverArt.sources) {
+      if (item && typeof item === 'object') {
+        const rec = item as { url?: unknown; width?: unknown };
+        if (typeof rec.url === 'string' && rec.url.trim()) {
+          candidates.push({
+            url: rec.url.trim(),
+            width: typeof rec.width === 'number' ? rec.width : 0,
+          });
+        }
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.width - a.width);
+  return candidates[0].url;
+}
+
+function normalizeSpotifyText(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\u00a0/g, ' ').trim();
+}
+
+function extractSpotifyTrackIdFromUri(uri: unknown): string | null {
+  if (typeof uri !== 'string') return null;
+  const match = uri.match(/spotify:(?:track|episode):([A-Za-z0-9]+)/i);
+  return match ? match[1] : null;
+}
+
+async function fetchSpotifyEmbedPreview(
+  target: SpotifyEmbedTarget,
+): Promise<MediaPreview | null> {
+  const embedUrl = `https://open.spotify.com/embed/${target.type}/${target.id}`;
+  const res = await fetch(embedUrl, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!res.ok) return null;
+  const html = await res.text();
+  const scriptMatch = html.match(
+    /<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i,
+  );
+  if (!scriptMatch || !scriptMatch[1]) return null;
+
+  const nextData = JSON.parse(scriptMatch[1]) as {
+    props?: {
+      pageProps?: {
+        state?: {
+          data?: {
+            entity?: Record<string, unknown>;
+          };
+        };
+      };
+    };
+  };
+
+  const entity = nextData.props?.pageProps?.state?.data?.entity;
+  if (!entity || typeof entity !== 'object') return null;
+
+  const title =
+    normalizeSpotifyText(entity.name) ||
+    normalizeSpotifyText(entity.title);
+  if (!title) return null;
+
+  const artistList = Array.isArray(entity.artists)
+    ? (entity.artists as Array<{ name?: unknown }>)
+        .map((a) => normalizeSpotifyText(a?.name))
+        .filter(Boolean)
+    : [];
+  const subtitle = normalizeSpotifyText(entity.subtitle);
+  const collectionAuthor =
+    artistList.length > 0
+      ? artistList.join(', ')
+      : subtitle || (target.type === 'playlist' ? 'Spotify Playlist' : 'Spotify Artist');
+
+  const coverArt = pickBestCoverImage(entity);
+  const isPlaylist =
+    target.type === 'album' ||
+    target.type === 'playlist' ||
+    target.type === 'artist' ||
+    target.type === 'show';
+
+  const rawTrackList = Array.isArray(entity.trackList)
+    ? (entity.trackList as Array<Record<string, unknown>>)
+    : [];
+
+  const playlistEntries: PlaylistEntryPreview[] = isPlaylist
+    ? rawTrackList.slice(0, 500).map((t, idx) => {
+        const trackId = extractSpotifyTrackIdFromUri(t.uri);
+        const itemType = target.type === 'show' ? 'episode' : 'track';
+        const trackTitle =
+          normalizeSpotifyText(t.title) ||
+          normalizeSpotifyText(t.name) ||
+          `Track ${idx + 1}`;
+        const trackAuthor = normalizeSpotifyText(t.subtitle) || collectionAuthor;
+        const durationMs =
+          typeof t.duration === 'number' && Number.isFinite(t.duration) && t.duration > 0
+            ? t.duration
+            : null;
+        return {
+          index: idx + 1,
+          id: trackId || `${target.id}-${idx + 1}`,
+          title: trackTitle,
+          author: trackAuthor,
+          durationSeconds: durationMs !== null ? Math.round(durationMs / 1000) : null,
+          thumbnail: coverArt,
+          webpageUrl: trackId
+            ? `https://open.spotify.com/${itemType}/${trackId}`
+            : target.canonicalUrl,
+        };
+      })
+    : [];
+
+  const entityDurationMs =
+    typeof entity.duration === 'number' && Number.isFinite(entity.duration) && entity.duration > 0
+      ? entity.duration
+      : null;
+
+  const reportedCount =
+    typeof entity.trackCount === 'number' && entity.trackCount > 0
+      ? entity.trackCount
+      : rawTrackList.length || null;
+
+  return {
+    id: target.id,
+    title,
+    author: collectionAuthor,
+    durationSeconds: isPlaylist
+      ? (playlistEntries[0]?.durationSeconds ?? null)
+      : entityDurationMs !== null
+        ? Math.round(entityDurationMs / 1000)
+        : null,
+    thumbnail: coverArt,
+    webpageUrl: target.canonicalUrl,
+    extractor: 'Spotify',
+    isPlaylist,
+    playlistCount: isPlaylist ? reportedCount : null,
+    ...(playlistEntries.length > 0 ? { playlistEntries } : {}),
+    chapters: [],
+    subtitles: [],
+    formats: [],
+    engine: 'spotdl',
+  };
+}
+
+async function fetchSpotifyOembedPreview(
+  cleanUrl: string,
+  target: SpotifyEmbedTarget | null,
+): Promise<MediaPreview | null> {
+  const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(cleanUrl)}`;
+  const res = await fetch(oembedUrl, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) return null;
+
+  const data = (await res.json()) as {
+    title?: unknown;
+    thumbnail_url?: unknown;
+  };
+  const title = normalizeSpotifyText(data.title);
+  if (!title) return null;
+
+  const isPlaylist = target
+    ? target.type === 'album' ||
+      target.type === 'playlist' ||
+      target.type === 'artist' ||
+      target.type === 'show'
+    : /\/(playlist|album|artist|show)\//i.test(cleanUrl);
+
+  return {
+    id: target?.id || `spotify-${Date.now()}`,
+    title,
+    author: isPlaylist
+      ? target?.type === 'playlist'
+        ? 'Spotify Playlist'
+        : target?.type === 'album'
+          ? 'Spotify Album'
+          : 'Spotify'
+      : 'Spotify',
+    durationSeconds: null,
+    thumbnail: typeof data.thumbnail_url === 'string' ? data.thumbnail_url : null,
+    webpageUrl: target?.canonicalUrl || cleanUrl,
+    extractor: 'Spotify',
+    isPlaylist,
+    playlistCount: null,
+    chapters: [],
+    subtitles: [],
+    formats: [],
+    engine: 'spotdl',
+  };
+}
+
+function forceKillChildTree(child: ChildProcess): void {
+  if (child.exitCode !== null) return;
+  const pid = child.pid;
+  if (!pid) {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  if (process.platform === 'win32') {
+    try {
+      const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        shell: false,
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      killer.unref();
+    } catch {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function inspectSpotifyFast(rawUrl: string): Promise<{
+  preview: MediaPreview | null;
+  lookupUrl: string;
+}> {
+  const targetUrl = cleanSpotifyUrl(rawUrl);
+  const embedTarget = await resolveSpotifyEmbedTarget(targetUrl);
+  const lookupUrl = embedTarget?.canonicalUrl || targetUrl;
+
+  if (embedTarget) {
+    try {
+      const embedPreview = await fetchSpotifyEmbedPreview(embedTarget);
+      if (embedPreview) {
+        return { preview: embedPreview, lookupUrl };
+      }
+    } catch {
+      // Fall through to oEmbed
+    }
+  }
+
+  try {
+    const oembedPreview = await fetchSpotifyOembedPreview(lookupUrl, embedTarget);
+    if (oembedPreview) {
+      return { preview: oembedPreview, lookupUrl };
+    }
+  } catch {
+    // Fall through to spotDL CLI
+  }
+
+  return { preview: null, lookupUrl };
+}
+
 export async function inspectSpotifyWithSpotdl(params: {
   spotdlBin: string;
   url: string;
   ffmpegBin: string | null;
   clientId?: string;
   clientSecret?: string;
+  skipFastPath?: boolean;
+  onProcessSpawn?: (child: ChildProcess) => void;
 }): Promise<MediaPreview> {
+  let lookupUrl = cleanSpotifyUrl(params.url);
+
+  if (!params.skipFastPath) {
+    const fast = await inspectSpotifyFast(params.url);
+    lookupUrl = fast.lookupUrl;
+    if (fast.preview) {
+      return fast.preview;
+    }
+  }
+
+  // Fallback path: spotDL CLI with shorter timeout and full process-tree cleanup
   const tmpFile = path.join(
     os.tmpdir(),
     `mediaforge-spotdl-${crypto.randomUUID()}.spotdl`,
   );
 
-  const args = ['save', params.url, '--save-file', tmpFile];
-  if (params.ffmpegBin) {
-    args.push('--ffmpeg', params.ffmpegBin);
-  }
+  const args = ['save', lookupUrl, '--save-file', tmpFile];
   if (params.clientId && params.clientSecret) {
     args.push('--client-id', params.clientId, '--client-secret', params.clientSecret);
   }
@@ -353,18 +777,16 @@ export async function inspectSpotifyWithSpotdl(params: {
       const child = spawn(params.spotdlBin, args, {
         shell: false,
         windowsHide: true,
+        detached: process.platform !== 'win32',
         env: { ...process.env, PYTHONUNBUFFERED: '1', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
       });
+      params.onProcessSpawn?.(child);
       let stderr = '';
       let stdout = '';
       const timer = setTimeout(() => {
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          // ignore
-        }
+        forceKillChildTree(child);
         reject(new Error('Fetching Spotify metadata timed out. Please try again.'));
-      }, 45000);
+      }, 25000);
 
       child.stdout.on('data', (chunk: Buffer) => {
         stdout += chunk.toString('utf8');
@@ -388,12 +810,12 @@ export async function inspectSpotifyWithSpotdl(params: {
             );
             return;
           }
-          const clean = combined
-            .split(/\r?\n/)
-            .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
-            .filter(Boolean)
-            .pop();
-          reject(new Error(clean || 'Unable to read details for that Spotify link.'));
+          reject(
+            new Error(
+              extractSpotdlErrorMessage(combined) ||
+                'Unable to read details for that Spotify link.',
+            ),
+          );
           return;
         }
         resolve();
@@ -402,9 +824,16 @@ export async function inspectSpotifyWithSpotdl(params: {
 
     const rawText = fs.readFileSync(tmpFile, 'utf8');
     const parsed = JSON.parse(rawText) as unknown;
-    const tracks = Array.isArray(parsed)
-      ? (parsed as SpotdlTrackJson[]).filter((t) => t && typeof t === 'object')
-      : [];
+    const rawTracks = Array.isArray(parsed)
+      ? parsed
+      : parsed &&
+          typeof parsed === 'object' &&
+          Array.isArray((parsed as { songs?: unknown }).songs)
+        ? ((parsed as { songs: unknown[] }).songs)
+        : [];
+    const tracks = (rawTracks as SpotdlTrackJson[]).filter(
+      (t) => t && typeof t === 'object',
+    );
 
     if (tracks.length === 0) {
       throw new Error('No tracks were found for that Spotify link.');
@@ -416,7 +845,7 @@ export async function inspectSpotifyWithSpotdl(params: {
       /\/(playlist|album)\//i.test(params.url);
 
     const playlistEntries: PlaylistEntryPreview[] = isPlaylist
-      ? tracks.slice(0, 100).map((t, idx) => ({
+      ? tracks.slice(0, 500).map((t, idx) => ({
           index:
             typeof t.list_position === 'number' && t.list_position > 0
               ? t.list_position
@@ -503,10 +932,13 @@ export function buildSpotdlArgs(params: {
   const sp = { ...DEFAULT_SPOTDL_SETTINGS, ...(settings.spotdl ?? {}) };
   const format = resolveSpotdlAudioFormat(settings);
 
+  const cleanUrl = cleanSpotifyUrl(url);
+  const isCollectionUrl = /\/(playlist|album|artist|show)\//i.test(cleanUrl);
+
   let template = '{artists} - {title}.{output-ext}';
   if (settings.filenameStyle === 'title') {
     template = '{title}.{output-ext}';
-  } else if (settings.filenameStyle === 'playlist_title') {
+  } else if (settings.filenameStyle === 'playlist_title' && isCollectionUrl) {
     template = '{list-position} - {title}.{output-ext}';
   } else if (settings.filenameStyle === 'date_title') {
     template = '{year} - {title}.{output-ext}';
@@ -514,7 +946,7 @@ export function buildSpotdlArgs(params: {
 
   const args: string[] = [
     'download',
-    url,
+    cleanUrl,
     '--format',
     format,
     '--output',
@@ -538,8 +970,6 @@ export function buildSpotdlArgs(params: {
 
   if (sp.lyricsEnabled) {
     args.push('--lyrics', sp.lyricsProvider || 'genius');
-  } else {
-    args.push('--lyrics', 'none');
   }
 
   if (settings.restrictFilenames) {

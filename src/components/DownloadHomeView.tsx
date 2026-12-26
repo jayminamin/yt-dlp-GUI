@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  Square,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ interface DownloadHomeViewProps {
   inspectProgress: { done: number; total: number } | null;
   inspectError: string | null;
   onInspect: () => void;
+  onCancelInspect?: () => void;
   onStartDownload: () => void;
   startingDownload: boolean;
   engineStatus: EngineStatus | null;
@@ -171,6 +173,7 @@ export function DownloadHomeView({
   inspectProgress,
   inspectError,
   onInspect,
+  onCancelInspect,
   onStartDownload,
   startingDownload,
   engineStatus,
@@ -569,6 +572,23 @@ export function DownloadHomeView({
                   )}
                 </button>
               </HoverHelpText>
+              {inspecting && onCancelInspect && (
+                <HoverHelpText
+                  side="bottom"
+                  align="right"
+                  description="Cancel and force-stop the current link fetch"
+                  className="w-full sm:w-auto"
+                >
+                  <button
+                    type="button"
+                    onClick={onCancelInspect}
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#FF3B30]/30 bg-[#FF3B30]/[0.1] px-3 text-[11px] font-semibold text-[#D70015] transition-colors hover:bg-[#FF3B30]/[0.18] whitespace-nowrap sm:h-[42px] sm:w-auto sm:shrink-0 sm:rounded-xl sm:px-3.5 sm:text-xs dark:border-[#FF453A]/35 dark:bg-[#FF453A]/15 dark:text-[#FF6961] dark:hover:bg-[#FF453A]/25"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    <span>Stop</span>
+                  </button>
+                </HoverHelpText>
+              )}
             </div>
           </div>
 
@@ -1675,7 +1695,7 @@ export function DownloadHomeView({
       </div>
 
       {/* Supported Sites Footer */}
-      <SupportedSitesFooter />
+      <SupportedSitesFooter spotdlEnabled={Boolean(engineStatus?.spotdlEnabled)} />
     </div>
   );
 }

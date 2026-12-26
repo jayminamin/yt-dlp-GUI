@@ -64,6 +64,9 @@ interface SettingsViewProps {
   spotdlCheckingUpdates?: boolean;
   isDark: boolean;
   onSelectTheme: (dark: boolean) => void;
+  onTestQuitPrompt?: () => void;
+  onStopAllOperations?: () => void;
+  stoppingAll?: boolean;
   isSmallViewport?: boolean;
   mobileTab?: MobileSettingsTab;
   onChangeMobileTab?: (tab: MobileSettingsTab) => void;
@@ -92,6 +95,9 @@ export function SettingsView({
   spotdlCheckingUpdates = false,
   isDark,
   onSelectTheme,
+  onTestQuitPrompt,
+  onStopAllOperations,
+  stoppingAll = false,
   isSmallViewport = false,
   mobileTab = 'general',
   onChangeMobileTab,
@@ -184,6 +190,9 @@ export function SettingsView({
             spotdlCheckingUpdates={spotdlCheckingUpdates}
             isDark={isDark}
             onSelectTheme={onSelectTheme}
+            onTestQuitPrompt={onTestQuitPrompt}
+            onStopAllOperations={onStopAllOperations}
+            stoppingAll={stoppingAll}
           />
           <SupportedSitesFooter spotdlEnabled={Boolean(engineStatus?.spotdlEnabled)} />
         </div>

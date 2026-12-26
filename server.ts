@@ -44,11 +44,15 @@ import {
   cancelJob,
   clearFinishedJobs,
   enqueueJob,
+  getActiveOperationsSummary,
   getJobFileForDownload,
   getJobZipForDownload,
   listJobs,
+  registerAuxiliaryProcess,
   removeJob,
   retryJob,
+  shutdownAllOperations,
+  stopAllFetches,
   subscribeJobEvents,
 } from './server/jobs.ts';
 import {
@@ -64,7 +68,12 @@ import {
   sanitizeTimestamp,
   validateExternalMediaUrl,
 } from './server/security.ts';
-import { inspectSpotifyWithSpotdl, isSpotifyUrl } from './server/spotdl.ts';
+import {
+  inspectSpotifyFast,
+  inspectSpotifyWithSpotdl,
+  isSpotifyUrl,
+  validateSpotifyLinkSupport,
+} from './server/spotdl.ts';
 import { streamZipToResponse } from './server/zip.ts';
 
 function normalizeSettings(raw: unknown): DownloadSettings {
@@ -484,17 +493,27 @@ function runYtdlpJson(
     const child = spawn(ytdlpBin, args, {
       shell: false,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       env: {
         ...process.env,
         PYTHONUTF8: '1',
         PYTHONIOENCODING: 'utf-8',
       },
     });
+    registerAuxiliaryProcess(child);
     let stdout = '';
     let stderr = '';
 
     const timer = setTimeout(() => {
-      child.kill('SIGKILL');
+      if (process.platform !== 'win32' && child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          child.kill('SIGKILL');
+        }
+      } else {
+        child.kill('SIGKILL');
+      }
       reject(new Error('Fetching video details timed out. Please try again.'));
     }, timeoutMs);
 
@@ -1094,6 +1113,19 @@ export async function createAppServer(): Promise<express.Express> {
         return;
       }
 
+      const supportCheck = validateSpotifyLinkSupport(check.url);
+      if (!supportCheck.supported) {
+        res.status(422).json({ error: supportCheck.reason });
+        return;
+      }
+
+      // Try fast public embed/oEmbed preview first — does not wait for spotDL binary setup
+      const fast = await inspectSpotifyFast(check.url);
+      if (fast.preview) {
+        res.json(fast.preview);
+        return;
+      }
+
       const [spotdlInfo, ffmpegBin] = await Promise.all([
         ensureSpotdlBinary(),
         ensureFfmpegBinary().catch(() => null),
@@ -1111,10 +1143,12 @@ export async function createAppServer(): Promise<express.Express> {
       try {
         const preview = await inspectSpotifyWithSpotdl({
           spotdlBin: spotdlInfo.binPath,
-          url: check.url,
+          url: fast.lookupUrl,
           ffmpegBin,
           clientId: creds.clientId || undefined,
           clientSecret: creds.clientSecret || undefined,
+          skipFastPath: true,
+          onProcessSpawn: (child) => registerAuxiliaryProcess(child),
         });
         res.json(preview);
       } catch (error) {
@@ -1156,6 +1190,55 @@ export async function createAppServer(): Promise<express.Express> {
         }
       }
       res.status(422).json({ error: message });
+    }
+  });
+
+  app.get('/api/operations/active', (_req, res) => {
+    res.json(getActiveOperationsSummary());
+  });
+
+  app.post('/api/operations/shutdown', async (req, res) => {
+    const permanent =
+      req.body?.permanent === true || req.query.permanent === '1';
+    const force = req.body?.force === true || req.query.force === '1';
+    try {
+      const result = await shutdownAllOperations({ permanent, force });
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to stop active operations.',
+      });
+    }
+  });
+
+  app.post('/api/operations/stop-all', async (_req, res) => {
+    try {
+      const result = await shutdownAllOperations({ permanent: false, force: true });
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to force stop active operations.',
+      });
+    }
+  });
+
+  app.post('/api/operations/stop-fetches', async (_req, res) => {
+    try {
+      const result = await stopAllFetches();
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      res.status(500).json({
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Unable to stop active link fetches.',
+      });
     }
   });
 
@@ -1207,6 +1290,15 @@ export async function createAppServer(): Promise<express.Express> {
       });
       return;
     }
+    for (const item of validatedItems) {
+      if (isSpotifyUrl(item.url)) {
+        const supportCheck = validateSpotifyLinkSupport(item.url);
+        if (!supportCheck.supported) {
+          res.status(422).json({ error: supportCheck.reason });
+          return;
+        }
+      }
+    }
 
     const settings = normalizeSettings(req.body?.settings);
     if (!settings.network.proxyUrl) {
@@ -1234,7 +1326,8 @@ export async function createAppServer(): Promise<express.Express> {
   });
 
   app.post('/api/jobs/:id/cancel', (req, res) => {
-    const updated = cancelJob(req.params.id);
+    const force = req.body?.force === true || req.query.force === '1';
+    const updated = cancelJob(req.params.id, force);
     if (!updated) {
       res.status(404).json({ error: 'Download job not found.' });
       return;
@@ -1318,9 +1411,23 @@ if (!process.env.MEDIAFORGE_NO_AUTO_LISTEN) {
   const port = Number(process.env.PORT) || 3000;
   createAppServer()
     .then((app) => {
-      app.listen(port, '0.0.0.0', () => {
+      const server = app.listen(port, '0.0.0.0', () => {
         console.log(`MediaForge running on http://localhost:${port}`);
       });
+
+      if (process.env.MEDIAFORGE_DESKTOP !== '1') {
+        let handlingSignal = false;
+        const handleShutdownSignal = () => {
+          if (handlingSignal) return;
+          handlingSignal = true;
+          void shutdownAllOperations({ permanent: true }).finally(() => {
+            server.close(() => process.exit(0));
+            setTimeout(() => process.exit(0), 1500).unref();
+          });
+        };
+        process.on('SIGINT', handleShutdownSignal);
+        process.on('SIGTERM', handleShutdownSignal);
+      }
     })
     .catch((err) => {
       console.error('Failed to start MediaForge server:', err);

@@ -43,6 +43,8 @@ interface InternalJob {
 let nextJobSeq = 1;
 const jobs = new Map<string, InternalJob>();
 const sseClients = new Set<Response>();
+const auxiliaryProcesses = new Set<ChildProcess>();
+let isShuttingDown = false;
 
 const MAX_CONCURRENT = 2;
 
@@ -114,17 +116,14 @@ function getJobStagingDir(id: string): string {
 }
 
 /**
- * Kills the entire spawned process tree (main process + ffmpeg / child helpers).
+ * Kills an arbitrary spawned child process tree (main process + helpers).
  * Uses process-group signaling on POSIX and taskkill /T /F on Windows.
  */
-function killProcessTree(entry: InternalJob): void {
-  const child = entry.process;
-  if (!child || child.exitCode !== null) return;
-
-  if (entry.killTimer) {
-    clearTimeout(entry.killTimer);
-    entry.killTimer = null;
-  }
+function killRawProcessTree(
+  child: ChildProcess,
+  options?: { immediateForce?: boolean; onTimer?: (timer: ReturnType<typeof setTimeout> | null) => void },
+): void {
+  if (child.exitCode !== null) return;
 
   const pid = child.pid;
   if (!pid) {
@@ -154,6 +153,19 @@ function killProcessTree(entry: InternalJob): void {
     return;
   }
 
+  if (options?.immediateForce) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // already exited
+      }
+    }
+    return;
+  }
+
   // POSIX: send SIGTERM to the entire detached process group first
   try {
     process.kill(-pid, 'SIGTERM');
@@ -166,8 +178,8 @@ function killProcessTree(entry: InternalJob): void {
   }
 
   // Escalate to SIGKILL if anything in the group is still hanging
-  entry.killTimer = setTimeout(() => {
-    entry.killTimer = null;
+  const timer = setTimeout(() => {
+    options?.onTimer?.(null);
     try {
       process.kill(-pid, 'SIGKILL');
     } catch {
@@ -180,7 +192,170 @@ function killProcessTree(entry: InternalJob): void {
       }
     }
   }, 1500);
-  entry.killTimer.unref();
+  timer.unref();
+  options?.onTimer?.(timer);
+}
+
+/**
+ * Kills the entire spawned process tree (main process + ffmpeg / child helpers).
+ */
+function killProcessTree(entry: InternalJob, immediateForce = false): void {
+  const child = entry.process;
+  if (!child || child.exitCode !== null) return;
+
+  if (entry.killTimer) {
+    clearTimeout(entry.killTimer);
+    entry.killTimer = null;
+  }
+
+  killRawProcessTree(child, {
+    immediateForce,
+    onTimer: (timer) => {
+      entry.killTimer = timer;
+    },
+  });
+}
+
+export function registerAuxiliaryProcess(child: ChildProcess): void {
+  if (child.exitCode !== null) return;
+  auxiliaryProcesses.add(child);
+  const cleanup = () => {
+    auxiliaryProcesses.delete(child);
+  };
+  child.once('exit', cleanup);
+  child.once('close', cleanup);
+  child.once('error', cleanup);
+}
+
+export interface ActiveOperationsSummary {
+  activeDownloads: number;
+  queuedDownloads: number;
+  activeFetches: number;
+  total: number;
+}
+
+export function getActiveOperationsSummary(): ActiveOperationsSummary {
+  let activeDownloads = 0;
+  let queuedDownloads = 0;
+  for (const entry of jobs.values()) {
+    if (entry.data.status === 'downloading' || entry.data.status === 'merging') {
+      activeDownloads += 1;
+    } else if (entry.data.status === 'queued') {
+      queuedDownloads += 1;
+    }
+  }
+  const activeFetches = Array.from(auxiliaryProcesses).filter(
+    (child) => child.exitCode === null,
+  ).length;
+  return {
+    activeDownloads,
+    queuedDownloads,
+    activeFetches,
+    total: activeDownloads + queuedDownloads + activeFetches,
+  };
+}
+
+export async function stopAllFetches(): Promise<{ stoppedFetches: number }> {
+  let stoppedFetches = 0;
+  for (const child of Array.from(auxiliaryProcesses)) {
+    if (child.exitCode === null) {
+      stoppedFetches += 1;
+      killRawProcessTree(child, { immediateForce: true });
+    }
+    auxiliaryProcesses.delete(child);
+  }
+  return { stoppedFetches };
+}
+
+export async function shutdownAllOperations(options?: {
+  permanent?: boolean;
+  force?: boolean;
+}): Promise<{ stoppedDownloads: number; stoppedFetches: number }> {
+  const permanent = Boolean(options?.permanent);
+  const immediateForce = Boolean(options?.force);
+  isShuttingDown = true;
+
+  let stoppedDownloads = 0;
+  const dirsToClean: string[] = [];
+  const waitingChildren: ChildProcess[] = [];
+
+  for (const entry of jobs.values()) {
+    const isActive =
+      entry.data.status === 'downloading' ||
+      entry.data.status === 'merging' ||
+      entry.data.status === 'queued';
+    if (isActive) {
+      entry.data.status = 'canceled';
+      entry.data.speed = '';
+      entry.data.speedBytesPerSec = 0;
+      entry.data.eta = '';
+      entry.data.errorMessage = immediateForce
+        ? 'Force stopped by user.'
+        : 'Stopped when app was closed.';
+      stoppedDownloads += 1;
+      if (entry.stagingDir) {
+        dirsToClean.push(entry.stagingDir);
+      }
+    }
+    if (entry.process && entry.process.exitCode === null) {
+      waitingChildren.push(entry.process);
+      killProcessTree(entry, immediateForce);
+    }
+  }
+
+  let stoppedFetches = 0;
+  for (const child of Array.from(auxiliaryProcesses)) {
+    if (child.exitCode === null) {
+      stoppedFetches += 1;
+      waitingChildren.push(child);
+      killRawProcessTree(child, { immediateForce });
+    }
+    auxiliaryProcesses.delete(child);
+  }
+
+  if (waitingChildren.length > 0) {
+    await Promise.race([
+      Promise.all(
+        waitingChildren.map(
+          (child) =>
+            new Promise<void>((resolve) => {
+              if (child.exitCode !== null) {
+                resolve();
+                return;
+              }
+              child.once('exit', () => resolve());
+              child.once('close', () => resolve());
+            }),
+        ),
+      ),
+      new Promise<void>((resolve) => setTimeout(resolve, 900)),
+    ]);
+
+    // Force-kill anything still running after brief grace window
+    for (const entry of jobs.values()) {
+      if (entry.process && entry.process.exitCode === null) {
+        killProcessTree(entry, true);
+      }
+    }
+    for (const child of waitingChildren) {
+      if (child.exitCode === null) {
+        killRawProcessTree(child, { immediateForce: true });
+      }
+    }
+  }
+
+  for (const dir of dirsToClean) {
+    safeRemoveDir(dir);
+  }
+
+  saveJobsToDisk();
+  broadcastJobs();
+
+  if (!permanent) {
+    isShuttingDown = false;
+  }
+
+  return { stoppedDownloads, stoppedFetches };
 }
 
 function saveJobsToDisk(): void {
@@ -332,8 +507,16 @@ function parseFriendlyError(rawOutput: string, engine: MediaEngineType): string 
     if (text.includes('invalid client') || text.includes('unauthorized')) {
       return 'Spotify credentials appear invalid. Check your Client ID & Secret in Settings.';
     }
-    if (text.includes('audio provider') || text.includes('lookup')) {
-      return 'Could not find a matching audio stream for this Spotify track.';
+    if (text.includes('episode') || text.includes('show') || text.includes('podcast')) {
+      return 'spotDL has limited support for Spotify podcasts. Try a music track, album, or playlist link.';
+    }
+    if (
+      text.includes('audio provider') ||
+      text.includes('lookup') ||
+      text.includes('no results') ||
+      text.includes('could not find')
+    ) {
+      return 'Could not find a matching audio stream for this Spotify track. Try a different Audio Source in Presets.';
     }
   }
   if (text.includes('unsupported url')) {
@@ -359,6 +542,7 @@ function parseFriendlyError(rawOutput: string, engine: MediaEngineType): string 
 }
 
 function processQueue(): void {
+  if (isShuttingDown) return;
   let activeCount = Array.from(jobs.values()).filter(
     (item) => item.data.status === 'downloading' || item.data.status === 'merging',
   ).length;
@@ -502,11 +686,11 @@ function resolveUniqueSubdir(parentDir: string, desiredName: string): string {
   return candidate;
 }
 
-function finalizeJobOutputs(entry: InternalJob): void {
+function finalizeJobOutputs(entry: InternalJob): number {
   const stagedFiles = collectFilesRecursively(entry.stagingDir);
   if (stagedFiles.length === 0) {
     safeRemoveDir(entry.stagingDir);
-    return;
+    return 0;
   }
 
   const primaryMediaCount = stagedFiles.filter((f) =>
@@ -583,6 +767,7 @@ function finalizeJobOutputs(entry: InternalJob): void {
   entry.data.outputDir = outputDir;
   entry.data.isMultiFile = outputFiles.length > 1;
   safeRemoveDir(entry.stagingDir);
+  return outputFiles.length;
 }
 
 async function runJob(jobEntry: InternalJob): Promise<void> {
@@ -686,6 +871,12 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     );
   }
 
+  const liveEntry = jobs.get(jobEntry.data.id);
+  if (isShuttingDown || !liveEntry || liveEntry.data.status === 'canceled') {
+    safeRemoveDir(jobEntry.stagingDir);
+    return;
+  }
+
   const child = spawn(binaryPath, args, {
     shell: false,
     windowsHide: true,
@@ -741,7 +932,12 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       emitProgressBroadcast(prevStatus !== jobEntry.data.status || Boolean(event.completedTrack));
     }
 
-    if (fromStderr || /error|exception|rate limit|429|traceback/i.test(line)) {
+    if (
+      fromStderr ||
+      /error|exception|rate limit|429|traceback|lookup|could not find|no results|unable to|failed|audio provider|skipped/i.test(
+        line,
+      )
+    ) {
       const clean = line.replace(/\x1b\[[0-9;]*m/g, '').trim();
       if (clean) {
         stderrBuffer += `${clean}\n`;
@@ -956,13 +1152,29 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       }
 
       if (code === 0) {
-        finalizeJobOutputs(jobEntry);
-        jobEntry.data.status = 'completed';
-        jobEntry.data.progress = 100;
-        jobEntry.data.speed = '';
-        jobEntry.data.speedBytesPerSec = 0;
-        jobEntry.data.eta = '';
-        jobEntry.data.completedAt = Date.now();
+        const savedCount = finalizeJobOutputs(jobEntry);
+        if (savedCount === 0) {
+          jobEntry.data.status = 'failed';
+          jobEntry.data.speed = '';
+          jobEntry.data.speedBytesPerSec = 0;
+          jobEntry.data.eta = '';
+          const parsed = stderrBuffer.trim()
+            ? parseFriendlyError(stderrBuffer, engine)
+            : '';
+          jobEntry.data.errorMessage =
+            parsed && parsed !== 'Download could not be completed.'
+              ? parsed
+              : engine === 'spotdl'
+                ? 'No matching audio file was saved for this Spotify link. Try another Audio Source in Presets.'
+                : 'No media file was saved for this link.';
+        } else {
+          jobEntry.data.status = 'completed';
+          jobEntry.data.progress = 100;
+          jobEntry.data.speed = '';
+          jobEntry.data.speedBytesPerSec = 0;
+          jobEntry.data.eta = '';
+          jobEntry.data.completedAt = Date.now();
+        }
       } else {
         safeRemoveDir(jobEntry.stagingDir);
         jobEntry.data.status = 'failed';
@@ -1069,14 +1281,14 @@ export function enqueueJob(params: {
   return job;
 }
 
-export function cancelJob(id: string): DownloadJob | null {
+export function cancelJob(id: string, immediateForce = false): DownloadJob | null {
   const entry = jobs.get(id);
   if (!entry) return null;
   entry.data.status = 'canceled';
   entry.data.speed = '';
   entry.data.speedBytesPerSec = 0;
   entry.data.eta = '';
-  killProcessTree(entry);
+  killProcessTree(entry, immediateForce);
   saveJobsToDisk();
   broadcastJobs();
   void processQueue();

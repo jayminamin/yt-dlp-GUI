@@ -19,8 +19,10 @@ import { DownloadHomeView } from './components/DownloadHomeView';
 import { FolderExplorerModal } from './components/FolderExplorerModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { PresetsView } from './components/PresetsView';
+import { QuitConfirmModal } from './components/QuitConfirmModal';
 import { type MobileSettingsTab, SettingsView } from './components/SettingsView';
 import {
+  type ActiveOperationsSummary,
   ApiError,
   browseSaveFolder,
   cancelDownloadJob,
@@ -28,6 +30,7 @@ import {
   checkSpotdlEngineUpdates,
   clearFinishedDownloadJobs,
   enqueueDownloads,
+  fetchActiveOperations,
   fetchConnectivityStatus,
   fetchEngineStatus,
   inspectMediaUrl,
@@ -36,6 +39,9 @@ import {
   removeDownloadJob,
   retryDownloadJob,
   saveSpotifyCredentials,
+  shutdownAllOperations,
+  stopAllFetches,
+  stopAllOperations,
   subscribeToJobUpdates,
   toggleSpotdlEngine,
   updateEnginePreferences,
@@ -938,6 +944,147 @@ export default function App() {
   const [folderExplorerTarget, setFolderExplorerTarget] = useState<
     'download' | 'preset' | null
   >(null);
+  const [stoppingAll, setStoppingAll] = useState(false);
+  const inspectAbortRef = useRef<AbortController | null>(null);
+  const inspectRunIdRef = useRef(0);
+
+  const [quitModalState, setQuitModalState] = useState<{
+    open: boolean;
+    summary: ActiveOperationsSummary | null;
+    isPreviewTest: boolean;
+    stopping: boolean;
+  }>({
+    open: false,
+    summary: null,
+    isPreviewTest: false,
+    stopping: false,
+  });
+
+  useEffect(() => {
+    const bridge = window.mediaforgeDesktop;
+    if (!bridge?.isDesktop || !bridge.onConfirmQuitRequest) return;
+    return bridge.onConfirmQuitRequest((summary) => {
+      setQuitModalState({
+        open: true,
+        summary,
+        isPreviewTest: false,
+        stopping: false,
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (window.mediaforgeDesktop?.isDesktop) return;
+    const hasActiveOps = activeJobCount > 0 || inspecting;
+    if (!hasActiveOps) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [activeJobCount, inspecting]);
+
+  const handleOpenPreviewQuitPrompt = useCallback(async () => {
+    let summary: ActiveOperationsSummary;
+    try {
+      summary = await fetchActiveOperations();
+    } catch {
+      summary = {
+        activeDownloads: jobs.filter(
+          (j) => j.status === 'downloading' || j.status === 'merging',
+        ).length,
+        queuedDownloads: jobs.filter((j) => j.status === 'queued').length,
+        activeFetches: inspecting ? 1 : 0,
+        total: activeJobCount + (inspecting ? 1 : 0),
+      };
+    }
+    setQuitModalState({
+      open: true,
+      summary,
+      isPreviewTest: true,
+      stopping: false,
+    });
+  }, [jobs, inspecting, activeJobCount]);
+
+  const handleCancelQuitModal = useCallback(() => {
+    const wasPreview = quitModalState.isPreviewTest;
+    setQuitModalState((prev) => ({ ...prev, open: false, stopping: false }));
+    if (!wasPreview) {
+      void window.mediaforgeDesktop?.respondQuitConfirm?.(false);
+    }
+  }, [quitModalState.isPreviewTest]);
+
+  const handleConfirmQuitModal = useCallback(async () => {
+    const wasPreview = quitModalState.isPreviewTest;
+    setQuitModalState((prev) => ({ ...prev, stopping: true }));
+    if (!wasPreview && window.mediaforgeDesktop?.respondQuitConfirm) {
+      await window.mediaforgeDesktop.respondQuitConfirm(true);
+      return;
+    }
+    try {
+      const result = await shutdownAllOperations(false);
+      setQuitModalState({
+        open: false,
+        summary: null,
+        isPreviewTest: false,
+        stopping: false,
+      });
+      const totalStopped = result.stoppedDownloads + result.stoppedFetches;
+      showToast(
+        totalStopped > 0
+          ? `Stopped ${result.stoppedDownloads} download${result.stoppedDownloads === 1 ? '' : 's'} and ${result.stoppedFetches} fetch${result.stoppedFetches === 1 ? '' : 'es'}.`
+          : 'No active operations to stop — cleanup completed.',
+      );
+    } catch (err) {
+      setQuitModalState((prev) => ({ ...prev, stopping: false }));
+      showToast(
+        err instanceof Error ? err.message : 'Unable to stop active operations.',
+        'error',
+      );
+    }
+  }, [quitModalState.isPreviewTest, showToast]);
+
+  const handleCancelInspect = useCallback(async () => {
+    inspectRunIdRef.current += 1;
+    inspectAbortRef.current?.abort();
+    inspectAbortRef.current = null;
+    setInspecting(false);
+    setInspectProgress(null);
+    setInspectError(null);
+    try {
+      await stopAllFetches();
+      showToast('Stopped link fetch.');
+    } catch {
+      showToast('Link fetch canceled.');
+    }
+  }, [showToast]);
+
+  const handleForceStopAll = useCallback(async () => {
+    if (stoppingAll) return;
+    setStoppingAll(true);
+    inspectRunIdRef.current += 1;
+    inspectAbortRef.current?.abort();
+    inspectAbortRef.current = null;
+    setInspecting(false);
+    setInspectProgress(null);
+    try {
+      const result = await stopAllOperations();
+      const total = result.stoppedDownloads + result.stoppedFetches;
+      showToast(
+        total > 0
+          ? `Force-stopped ${result.stoppedDownloads} download${result.stoppedDownloads === 1 ? '' : 's'} and ${result.stoppedFetches} fetch${result.stoppedFetches === 1 ? '' : 'es'}.`
+          : 'No running operations found — all clear.',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to stop active operations.',
+        'error',
+      );
+    } finally {
+      setStoppingAll(false);
+    }
+  }, [stoppingAll, showToast]);
 
   const applyChosenFolder = async (
     folderPath: string,
@@ -1498,6 +1645,12 @@ export default function App() {
       return;
     }
 
+    const runId = inspectRunIdRef.current + 1;
+    inspectRunIdRef.current = runId;
+    inspectAbortRef.current?.abort();
+    const controller = new AbortController();
+    inspectAbortRef.current = controller;
+
     setInspecting(true);
     setInspectError(null);
     setInspectProgress(links.length > 1 ? { done: 0, total: links.length } : null);
@@ -1505,7 +1658,12 @@ export default function App() {
     if (links.length === 1) {
       const targetUrl = links[0];
       try {
-        const data = await inspectMediaUrl(targetUrl, hasCustomProxy);
+        const data = await inspectMediaUrl(
+          targetUrl,
+          hasCustomProxy,
+          controller.signal,
+        );
+        if (inspectRunIdRef.current !== runId) return;
         const list = [{ ...data, sourceUrl: targetUrl }];
         setFetchedItems(list);
         const init = buildInitialPlaylistSelection(list, draftSettings.playlist);
@@ -1518,6 +1676,12 @@ export default function App() {
           }));
         }
       } catch (err) {
+        if (
+          inspectRunIdRef.current !== runId ||
+          (err instanceof DOMException && err.name === 'AbortError')
+        ) {
+          return;
+        }
         setFetchedItems([]);
         setSelectedPlaylistEntries({});
         if (err instanceof ApiError && err.code === 'OFFLINE') {
@@ -1531,8 +1695,11 @@ export default function App() {
             : 'Could not read details from that link.',
         );
       } finally {
-        setInspecting(false);
-        setInspectProgress(null);
+        if (inspectRunIdRef.current === runId) {
+          inspectAbortRef.current = null;
+          setInspecting(false);
+          setInspectProgress(null);
+        }
       }
       return;
     }
@@ -1544,14 +1711,26 @@ export default function App() {
 
     const runWorker = async () => {
       while (true) {
+        if (inspectRunIdRef.current !== runId) break;
         const index = cursor;
         cursor += 1;
         if (index >= links.length) break;
         const link = links[index];
         try {
-          const data = await inspectMediaUrl(link, hasCustomProxy);
+          const data = await inspectMediaUrl(
+            link,
+            hasCustomProxy,
+            controller.signal,
+          );
+          if (inspectRunIdRef.current !== runId) break;
           results[index] = { ...data, sourceUrl: link };
         } catch (err) {
+          if (
+            inspectRunIdRef.current !== runId ||
+            (err instanceof DOMException && err.name === 'AbortError')
+          ) {
+            break;
+          }
           if (err instanceof ApiError && err.code === 'OFFLINE') {
             setServerOnline(false);
           }
@@ -1578,20 +1757,26 @@ export default function App() {
             inspectFailed: true,
           };
         } finally {
-          doneCount += 1;
-          setInspectProgress({ done: doneCount, total: links.length });
+          if (inspectRunIdRef.current === runId) {
+            doneCount += 1;
+            setInspectProgress({ done: doneCount, total: links.length });
+          }
         }
       }
     };
 
     try {
       await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+      if (inspectRunIdRef.current !== runId) return;
       setFetchedItems(results);
       const init = buildInitialPlaylistSelection(results, draftSettings.playlist);
       setSelectedPlaylistEntries(init.selection);
     } finally {
-      setInspecting(false);
-      setInspectProgress(null);
+      if (inspectRunIdRef.current === runId) {
+        inspectAbortRef.current = null;
+        setInspecting(false);
+        setInspectProgress(null);
+      }
     }
   };
 
@@ -2011,6 +2196,7 @@ export default function App() {
               inspectProgress={inspectProgress}
               inspectError={inspectError}
               onInspect={() => void handleInspect()}
+              onCancelInspect={() => void handleCancelInspect()}
               onStartDownload={() => void handleStartDownload()}
               startingDownload={startingDownload}
               engineStatus={engineStatus}
@@ -2078,6 +2264,8 @@ export default function App() {
               }}
               onRemoveJob={(id) => void removeDownloadJob(id)}
               onClearFinished={() => void clearFinishedDownloadJobs()}
+              onStopAll={() => void handleForceStopAll()}
+              stoppingAll={stoppingAll}
               onGoToDownload={() => setActiveSection('download')}
             />
           )}
@@ -2106,6 +2294,9 @@ export default function App() {
               spotdlCheckingUpdates={spotdlCheckingUpdates}
               isDark={isDark}
               onSelectTheme={setIsDark}
+              onTestQuitPrompt={() => void handleOpenPreviewQuitPrompt()}
+              onStopAllOperations={() => void handleForceStopAll()}
+              stoppingAll={stoppingAll}
               isSmallViewport={isSmallViewport}
               mobileTab={
                 activeSection === 'presets' ? 'presets' : mobileSettingsTab
@@ -2175,6 +2366,15 @@ export default function App() {
         onSelectFolder={(folderPath) =>
           applyChosenFolder(folderPath, folderExplorerTarget ?? 'download')
         }
+      />
+
+      <QuitConfirmModal
+        open={quitModalState.open}
+        summary={quitModalState.summary}
+        isPreviewTest={quitModalState.isPreviewTest}
+        stopping={quitModalState.stopping}
+        onCancel={handleCancelQuitModal}
+        onConfirm={() => void handleConfirmQuitModal()}
       />
 
       {toast && (

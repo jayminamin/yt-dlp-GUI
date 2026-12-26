@@ -5,6 +5,13 @@ import type {
   MediaPreview,
 } from '../../shared/types';
 
+export interface ActiveOperationsSummary {
+  activeDownloads: number;
+  queuedDownloads: number;
+  activeFetches: number;
+  total: number;
+}
+
 export interface DesktopBridge {
   isDesktop: boolean;
   platform?: string;
@@ -13,6 +20,10 @@ export interface DesktopBridge {
   openFile: (filePath: string) => Promise<void>;
   openFolder?: (folderPath?: string) => Promise<void>;
   setTitleBarTheme?: (isDark: boolean) => Promise<void>;
+  onConfirmQuitRequest?: (
+    callback: (summary: ActiveOperationsSummary) => void,
+  ) => () => void;
+  respondQuitConfirm?: (confirmed: boolean) => Promise<void>;
 }
 
 declare global {
@@ -221,11 +232,13 @@ export async function openDownloadFolderOnDevice(): Promise<{
 export async function inspectMediaUrl(
   url: string,
   hasProxy = false,
+  signal?: AbortSignal,
 ): Promise<MediaPreview> {
   const res = await fetch('/api/inspect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url, hasProxy }),
+    signal,
   });
   return parseJsonResponse<MediaPreview>(res);
 }
@@ -271,6 +284,48 @@ export async function removeDownloadJob(id: string): Promise<void> {
 export async function clearFinishedDownloadJobs(): Promise<void> {
   const res = await fetch('/api/jobs/clear-finished', { method: 'POST' });
   await parseJsonResponse(res);
+}
+
+export async function fetchActiveOperations(): Promise<ActiveOperationsSummary> {
+  const res = await fetch('/api/operations/active');
+  return parseJsonResponse<ActiveOperationsSummary>(res);
+}
+
+export async function shutdownAllOperations(
+  permanent = false,
+  force = false,
+): Promise<{ ok: boolean; stoppedDownloads: number; stoppedFetches: number }> {
+  const res = await fetch('/api/operations/shutdown', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ permanent, force }),
+  });
+  return parseJsonResponse<{
+    ok: boolean;
+    stoppedDownloads: number;
+    stoppedFetches: number;
+  }>(res);
+}
+
+export async function stopAllOperations(): Promise<{
+  ok: boolean;
+  stoppedDownloads: number;
+  stoppedFetches: number;
+}> {
+  const res = await fetch('/api/operations/stop-all', { method: 'POST' });
+  return parseJsonResponse<{
+    ok: boolean;
+    stoppedDownloads: number;
+    stoppedFetches: number;
+  }>(res);
+}
+
+export async function stopAllFetches(): Promise<{
+  ok: boolean;
+  stoppedFetches: number;
+}> {
+  const res = await fetch('/api/operations/stop-fetches', { method: 'POST' });
+  return parseJsonResponse<{ ok: boolean; stoppedFetches: number }>(res);
 }
 
 export function subscribeToJobUpdates(
