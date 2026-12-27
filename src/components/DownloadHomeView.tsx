@@ -40,6 +40,7 @@ import {
   HoverHelpText,
   SettingRow,
 } from './AppleControls';
+import { ErrorSummaryTooltip, summarizeErrorMessage } from './ErrorSummaryTooltip';
 import { SupportedSitesFooter } from './SupportedSitesView';
 
 interface DownloadHomeViewProps {
@@ -468,10 +469,36 @@ export function DownloadHomeView({
 
       {/* Unified Auto-Expanding Link Fetch Card */}
       <div className="rounded-xl border border-black/[0.09] bg-white p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] sm:rounded-2xl sm:p-5 dark:border-white/[0.09] dark:bg-[#1F1F23] dark:shadow-[0_1px_3px_rgba(0,0,0,0.28)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <h2 className="font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] sm:text-lg dark:text-[#F5F5F7]">
+        <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-3">
+          <h2 className="shrink-0 font-display text-[15px] font-bold tracking-tight text-[#1D1D1F] sm:text-lg dark:text-[#F5F5F7]">
             New Download
           </h2>
+          {!inspecting && inspectError && (
+            <div className="flex min-w-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
+              <ErrorSummaryTooltip
+                side="bottom"
+                align="right"
+                error={inspectError}
+                className="min-w-0 max-w-full"
+              >
+                <span className="inline-flex h-[22px] max-w-full items-center gap-1.5 rounded-md border border-[#D70015]/15 bg-[#D70015]/[0.07] px-2 text-[11px] font-medium text-[#D70015] dark:border-[#FF453A]/20 dark:bg-[#FF453A]/15 dark:text-[#FF6961]">
+                  <AlertCircle className="h-3 w-3 shrink-0" />
+                  <span className="truncate">
+                    {summarizeErrorMessage(inspectError)}
+                  </span>
+                </span>
+              </ErrorSummaryTooltip>
+              <button
+                type="button"
+                disabled={isOffline}
+                onClick={onInspect}
+                className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] font-medium text-[#1D1D1F] transition-colors hover:bg-[#E5E7EB] disabled:cursor-not-allowed disabled:opacity-45 dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B] whitespace-nowrap"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
         </div>
 
         <form
@@ -613,34 +640,6 @@ export function DownloadHomeView({
             </div>
           )}
         </form>
-
-        {/* Unified Inspect Error */}
-        {!inspecting && inspectError && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-[11px] text-rose-700 sm:mt-4 sm:gap-3 sm:rounded-xl sm:px-4 sm:py-3 sm:text-xs dark:text-rose-300">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{inspectError}</span>
-            </div>
-            <div className="flex items-center gap-2.5 shrink-0 sm:gap-3">
-              <button
-                type="button"
-                disabled={isOffline}
-                onClick={onInspect}
-                className="font-semibold underline disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
-              >
-                Retry
-              </button>
-              <button
-                type="button"
-                disabled={isOffline || startingDownload}
-                onClick={onStartDownload}
-                className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45 sm:px-3 sm:py-1.5 sm:text-xs whitespace-nowrap"
-              >
-                Download Anyway
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Standalone Loading Preview Card (matches final preview position & layout) */}

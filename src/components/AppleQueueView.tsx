@@ -22,6 +22,7 @@ import { useMemo, useState } from 'react';
 import type { DownloadJob } from '../../shared/types';
 import { formatFileSize } from '../lib/api';
 import { AppleSelect, GroupedCard, HoverHelpText } from './AppleControls';
+import { ErrorSummaryTooltip, summarizeErrorMessage } from './ErrorSummaryTooltip';
 
 interface AppleQueueViewProps {
   jobs: DownloadJob[];
@@ -466,15 +467,15 @@ export function AppleQueueView({
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums sm:gap-x-2 sm:gap-y-1 sm:text-xs">
+                      <div className="flex min-w-0 flex-nowrap items-center gap-1.5 text-[11px] tabular-nums sm:gap-2 sm:text-xs">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold sm:text-[11px] ${statusBadge.className}`}
+                          className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-semibold sm:h-[22px] sm:text-[11px] whitespace-nowrap ${statusBadge.className}`}
                         >
                           {job.status === 'completed' && (
-                            <CheckCircle2 className="h-3 w-3" />
+                            <CheckCircle2 className="h-3 w-3 shrink-0" />
                           )}
                           {job.status === 'failed' && (
-                            <XCircle className="h-3 w-3" />
+                            <XCircle className="h-3 w-3 shrink-0" />
                           )}
                           <span>
                             {job.status === 'downloading'
@@ -483,8 +484,22 @@ export function AppleQueueView({
                           </span>
                         </span>
 
+                        {job.errorMessage && (
+                          <ErrorSummaryTooltip
+                            side="bottom"
+                            error={job.errorMessage}
+                            className="min-w-0 max-w-full"
+                          >
+                            <span className="inline-flex h-5 max-w-full items-center rounded-md border border-[#D70015]/15 bg-[#D70015]/[0.07] px-2 text-[10px] font-medium text-[#D70015] sm:h-[22px] sm:text-[11px] dark:border-[#FF453A]/20 dark:bg-[#FF453A]/15 dark:text-[#FF6961]">
+                              <span className="truncate">
+                                {summarizeErrorMessage(job.errorMessage)}
+                              </span>
+                            </span>
+                          </ErrorSummaryTooltip>
+                        )}
+
                         {job.status === 'downloading' && (
-                          <span className="text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
+                          <span className="truncate text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                             {job.speed ? `${job.speed}` : ''}
                             {job.eta ? ` · ETA ${job.eta}` : ''}
                             {job.downloadedSize
@@ -498,7 +513,7 @@ export function AppleQueueView({
                         )}
 
                         {job.status === 'completed' && (
-                          <span className="text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
+                          <span className="truncate text-[10.5px] tabular-nums text-[#6E6E73] sm:text-[11px] dark:text-[#98989D]">
                             {job.fileSize && job.fileSize !== '—'
                               ? job.fileSize
                               : 'Saved'}
@@ -508,12 +523,6 @@ export function AppleQueueView({
                           </span>
                         )}
                       </div>
-
-                      {job.errorMessage && (
-                        <p className="mt-1 rounded-lg bg-[#D70015]/[0.07] px-2 py-1 text-[11px] text-[#D70015] sm:px-2.5 sm:py-1.5 sm:text-xs dark:bg-[#FF453A]/15 dark:text-[#FF6961]">
-                          {job.errorMessage}
-                        </p>
-                      )}
                     </div>
                   </div>
 
