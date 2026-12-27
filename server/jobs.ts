@@ -15,6 +15,7 @@ import {
   ensureSpotdlBinary,
   ensureYtdlpBinary,
   getActiveDownloadDir,
+  getAutoRetryAttempts,
   getSpotifyCredentials,
   getWebDownloadsRoot,
   hasCustomDownloadDir,
@@ -37,6 +38,7 @@ interface InternalJob {
   data: DownloadJob;
   process: ChildProcess | null;
   killTimer: ReturnType<typeof setTimeout> | null;
+  retryTimer: ReturnType<typeof setTimeout> | null;
   jobDir: string;
   stagingDir: string;
 }
@@ -89,6 +91,14 @@ const IMAGE_EXTS = new Set([
   '.webp',
   '.avif',
   '.gif',
+]);
+
+const SUBTITLE_EXTS = new Set([
+  '.srt',
+  '.vtt',
+  '.ass',
+  '.lrc',
+  '.txt',
 ]);
 
 const MEDIA_EXTS = new Set([
@@ -290,6 +300,7 @@ export async function shutdownAllOperations(options?: {
   const waitingChildren: ChildProcess[] = [];
 
   for (const entry of jobs.values()) {
+    clearRetryTimer(entry);
     const isActive =
       entry.data.status === 'downloading' ||
       entry.data.status === 'merging' ||
@@ -452,6 +463,7 @@ function loadJobsFromDisk(): void {
         stagingDir,
         process: null,
         killTimer: null,
+        retryTimer: null,
         data,
       });
       if (item.seq > maxSeq) maxSeq = item.seq;
@@ -560,7 +572,7 @@ function processQueue(): void {
   if (activeCount >= MAX_CONCURRENT) return;
 
   const queuedJobs = Array.from(jobs.values())
-    .filter((item) => item.data.status === 'queued')
+    .filter((item) => item.data.status === 'queued' && !item.retryTimer)
     .sort((a, b) => a.seq - b.seq);
 
   let startedAny = false;
@@ -616,9 +628,156 @@ function isValidField(val: string | undefined): val is string {
   );
 }
 
+function clearRetryTimer(entry: InternalJob): void {
+  if (entry.retryTimer) {
+    clearTimeout(entry.retryTimer);
+    entry.retryTimer = null;
+  }
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ');
+}
+
+function convertVttToPlainText(vttContent: string): string {
+  const normalized = vttContent.replace(/\r\n?/g, '\n');
+  const blocks = normalized.split(/\n{2,}/);
+  const lines: string[] = [];
+
+  for (const block of blocks) {
+    const rawLines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (rawLines.length === 0) continue;
+    const head = rawLines[0];
+    if (
+      /^WEBVTT\b/i.test(head) ||
+      /^NOTE\b/i.test(head) ||
+      /^STYLE\b/i.test(head) ||
+      /^REGION\b/i.test(head) ||
+      /^Kind:/i.test(head) ||
+      /^Language:/i.test(head)
+    ) {
+      continue;
+    }
+
+    const textLines = rawLines.filter((line) => {
+      if (/^\d+$/.test(line)) return false;
+      if (line.includes('-->')) return false;
+      return true;
+    });
+
+    for (const line of textLines) {
+      const stripped = decodeHtmlEntities(line.replace(/<[^>]+>/g, ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!stripped) continue;
+      if (lines.length === 0 || lines[lines.length - 1] !== stripped) {
+        lines.push(stripped);
+      }
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+function convertStagedVttsToTxt(baseDir: string): void {
+  if (!fs.existsSync(baseDir)) return;
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[] = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && path.extname(entry.name).toLowerCase() === '.vtt') {
+        try {
+          const content = fs.readFileSync(full, 'utf8');
+          const txt = convertVttToPlainText(content);
+          const txtPath = `${full.slice(0, -4)}.txt`;
+          if (txt.trim()) {
+            fs.writeFileSync(txtPath, txt, 'utf8');
+          }
+          fs.unlinkSync(full);
+        } catch {
+          // Leave file alone if conversion fails
+        }
+      }
+    }
+  };
+  walk(baseDir);
+}
+
+function extractSourceSiteFolder(rawUrl: string, engine?: MediaEngineType): string {
+  if (engine === 'spotdl') return 'Spotify';
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^(www\.|m\.|music\.)/i, '').toLowerCase();
+    if (host.includes('youtube.') || host === 'youtu.be') return 'YouTube';
+    if (host.includes('spotify.')) return 'Spotify';
+    if (host.includes('tiktok.')) return 'TikTok';
+    if (host.includes('instagram.')) return 'Instagram';
+    if (host === 'x.com' || host.includes('twitter.')) return 'X';
+    if (host.includes('soundcloud.')) return 'SoundCloud';
+    if (host.includes('vimeo.')) return 'Vimeo';
+    if (host.includes('reddit.')) return 'Reddit';
+    if (host.includes('twitch.')) return 'Twitch';
+    if (host.includes('facebook.') || host === 'fb.watch') return 'Facebook';
+    const label = host.split('.')[0] || 'Downloads';
+    return sanitizeFolderSegment(label.charAt(0).toUpperCase() + label.slice(1), 'Web');
+  } catch {
+    return 'Web';
+  }
+}
+
+function resolveAutoSubfolderDir(
+  entry: InternalJob,
+  isMultiFile: boolean,
+): { targetDir: string; alreadyPlaylistScoped: boolean } {
+  const mode = entry.data.settings.subfolderMode ?? 'none';
+  if (mode === 'none') {
+    return { targetDir: entry.jobDir, alreadyPlaylistScoped: false };
+  }
+
+  let folderName = '';
+  let alreadyPlaylistScoped = false;
+
+  if (mode === 'creator') {
+    folderName = sanitizeFolderSegment(entry.data.author || 'Unknown Creator', 'Unknown Creator');
+  } else if (mode === 'source') {
+    folderName = extractSourceSiteFolder(entry.data.url, entry.data.engine);
+  } else if (mode === 'date') {
+    const now = new Date();
+    folderName = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  } else if (mode === 'playlist') {
+    if (isMultiFile || entry.data.settings.playlist.mode !== 'single') {
+      folderName = sanitizeFolderSegment(entry.data.title || 'Playlist', 'Playlist');
+      alreadyPlaylistScoped = true;
+    }
+  }
+
+  if (!folderName) {
+    return { targetDir: entry.jobDir, alreadyPlaylistScoped: false };
+  }
+
+  const confined = resolveConfinedPath(entry.jobDir, folderName);
+  return {
+    targetDir: confined ?? entry.jobDir,
+    alreadyPlaylistScoped: confined ? alreadyPlaylistScoped : false,
+  };
+}
+
 function collectFilesRecursively(
   baseDir: string,
   includeImages = false,
+  primaryKind: 'media' | 'image' | 'subtitle' = 'media',
 ): Array<{ rel: string; abs: string; size: number }> {
   const results: Array<{ rel: string; abs: string; size: number }> = [];
   if (!fs.existsSync(baseDir)) return results;
@@ -655,13 +814,16 @@ function collectFilesRecursively(
 
   walk(baseDir);
 
-  // If primary media files exist, keep media + subtitle/lyric files only when useful;
-  // sort primary files first alphabetically for a clean, predictable list.
+  const primarySet =
+    primaryKind === 'image'
+      ? IMAGE_EXTS
+      : primaryKind === 'subtitle'
+        ? SUBTITLE_EXTS
+        : MEDIA_EXTS;
+
   return results.sort((a, b) => {
-    const aExt = path.extname(a.rel).toLowerCase();
-    const bExt = path.extname(b.rel).toLowerCase();
-    const aIsPrimary = includeImages ? IMAGE_EXTS.has(aExt) : MEDIA_EXTS.has(aExt);
-    const bIsPrimary = includeImages ? IMAGE_EXTS.has(bExt) : MEDIA_EXTS.has(bExt);
+    const aIsPrimary = primarySet.has(path.extname(a.rel).toLowerCase());
+    const bIsPrimary = primarySet.has(path.extname(b.rel).toLowerCase());
     if (aIsPrimary !== bIsPrimary) return aIsPrimary ? -1 : 1;
     return a.rel.localeCompare(b.rel);
   });
@@ -704,51 +866,200 @@ function resolveUniqueSubdir(parentDir: string, desiredName: string): string {
   return candidate;
 }
 
+function isRetryableError(message: string): boolean {
+  const lower = (message || '').toLowerCase();
+  if (!lower) return true;
+  const nonRetryable = [
+    'canceled',
+    'force stopped',
+    'stopped when app was closed',
+    'offline',
+    'no internet',
+    'unsupported',
+    'not supported',
+    'invalid link',
+    'invalid spotify',
+    'podcast',
+    'episode',
+    'disabled',
+    'turned off',
+    'sign in',
+    'sign-in',
+    'private',
+    'region',
+    'geo',
+    'not found (404)',
+    'http 404',
+    'invalid client',
+    'invalid credentials',
+    'unauthorized',
+    'no subtitles',
+    'no thumbnail',
+    'no cover art',
+  ];
+  return !nonRetryable.some((token) => lower.includes(token));
+}
+
+function scheduleAutoRetryIfEligible(
+  jobEntry: InternalJob,
+  errorMessage: string,
+): boolean {
+  if (isShuttingDown) return false;
+  const live = jobs.get(jobEntry.data.id);
+  if (!live || live.data.status === 'canceled') return false;
+  const maxRetries = getAutoRetryAttempts();
+  const used = live.data.retryCount ?? 0;
+  if (maxRetries <= 0 || used >= maxRetries || !isRetryableError(errorMessage)) {
+    return false;
+  }
+
+  safeRemoveDir(live.stagingDir);
+  clearRetryTimer(live);
+  live.data.retryCount = used + 1;
+  live.data.status = 'queued';
+  live.data.progress = 0;
+  live.data.speed = '';
+  live.data.speedBytesPerSec = 0;
+  live.data.eta = '';
+  live.data.errorMessage = null;
+  saveJobsToDisk();
+  broadcastJobs();
+
+  const timer = setTimeout(() => {
+    live.retryTimer = null;
+    if (!isShuttingDown && live.data.status === 'queued') {
+      processQueue();
+    }
+  }, 3000);
+  timer.unref?.();
+  live.retryTimer = timer;
+  return true;
+}
+
 function finalizeJobOutputs(entry: InternalJob): number {
   const isThumbnailOnly = Boolean(entry.data.settings.thumbnailOnly);
+  const isSubtitlesOnly = Boolean(entry.data.settings.subtitlesOnly);
+  const wantsTxtTranscript =
+    entry.data.settings.subtitles.format === 'txt' &&
+    (isSubtitlesOnly ||
+      (entry.data.settings.subtitles.enabled && !entry.data.settings.subtitles.embedInVideo));
+
+  if (wantsTxtTranscript) {
+    convertStagedVttsToTxt(entry.stagingDir);
+  }
+
   const keepImages = isThumbnailOnly || Boolean(entry.data.settings.writeThumbnailFile);
-  const stagedFiles = collectFilesRecursively(entry.stagingDir, keepImages);
+  const primaryKind: 'media' | 'image' | 'subtitle' = isThumbnailOnly
+    ? 'image'
+    : isSubtitlesOnly
+      ? 'subtitle'
+      : 'media';
+
+  const stagedFiles = collectFilesRecursively(entry.stagingDir, keepImages, primaryKind);
   if (stagedFiles.length === 0) {
     safeRemoveDir(entry.stagingDir);
     return 0;
   }
 
-  const primaryMediaCount = stagedFiles.filter((f) => {
-    const ext = path.extname(f.rel).toLowerCase();
-    return isThumbnailOnly ? IMAGE_EXTS.has(ext) : MEDIA_EXTS.has(ext);
-  }).length;
+  const primarySet =
+    primaryKind === 'image'
+      ? IMAGE_EXTS
+      : primaryKind === 'subtitle'
+        ? SUBTITLE_EXTS
+        : MEDIA_EXTS;
+
+  const primaryMediaCount = stagedFiles.filter((f) =>
+    primarySet.has(path.extname(f.rel).toLowerCase()),
+  ).length;
   const isMultiFile = stagedFiles.length > 1 && primaryMediaCount > 1;
   const isDesktop = process.env.MEDIAFORGE_DESKTOP === '1';
+  const useDirectFilesystemRules = isDesktop || hasCustomDownloadDir();
+  const duplicateMode = entry.data.settings.duplicateMode ?? 'rename';
+
+  const { targetDir: baseTargetDir, alreadyPlaylistScoped } = useDirectFilesystemRules
+    ? resolveAutoSubfolderDir(entry, isMultiFile)
+    : { targetDir: entry.jobDir, alreadyPlaylistScoped: false };
 
   const outputFiles: JobOutputFile[] = [];
-  let outputDir = entry.jobDir;
+  let outputDir = baseTargetDir;
+
+  const placeFile = (
+    srcAbs: string,
+    destDir: string,
+    desiredRelPath: string,
+    fallbackSize: number,
+  ): { destPath: string; size: number } | null => {
+    const normalizedRel = desiredRelPath
+      .split('/')
+      .filter((seg) => seg && seg !== '.' && seg !== '..')
+      .join(path.sep);
+    const directDest = resolveConfinedPath(destDir, normalizedRel);
+    if (!directDest) return null;
+
+    if (useDirectFilesystemRules && fs.existsSync(directDest)) {
+      if (duplicateMode === 'skip') {
+        try {
+          fs.unlinkSync(srcAbs);
+        } catch {
+          // ignore
+        }
+        try {
+          const existingStat = fs.statSync(directDest);
+          return { destPath: directDest, size: existingStat.size };
+        } catch {
+          return { destPath: directDest, size: fallbackSize };
+        }
+      }
+      if (duplicateMode === 'overwrite') {
+        try {
+          fs.unlinkSync(directDest);
+        } catch {
+          // ignore
+        }
+        moveFileSafe(srcAbs, directDest);
+        return { destPath: directDest, size: fallbackSize };
+      }
+      const uniqueDest = resolveUniqueFilePath(
+        path.dirname(directDest),
+        path.basename(directDest),
+      );
+      moveFileSafe(srcAbs, uniqueDest);
+      return { destPath: uniqueDest, size: fallbackSize };
+    }
+
+    moveFileSafe(srcAbs, directDest);
+    return { destPath: directDest, size: fallbackSize };
+  };
 
   if (stagedFiles.length === 1) {
     const only = stagedFiles[0];
-    fs.mkdirSync(entry.jobDir, { recursive: true });
-    const destPath =
-      isDesktop || hasCustomDownloadDir()
-        ? resolveUniqueFilePath(entry.jobDir, path.basename(only.rel))
-        : path.join(entry.jobDir, path.basename(only.rel));
-    moveFileSafe(only.abs, destPath);
-    const baseName = path.basename(destPath);
+    fs.mkdirSync(baseTargetDir, { recursive: true });
+    const placed = placeFile(only.abs, baseTargetDir, path.basename(only.rel), only.size);
+    if (!placed) {
+      safeRemoveDir(entry.stagingDir);
+      return 0;
+    }
+    const baseName = path.basename(placed.destPath);
     outputFiles.push({
       relativePath: baseName,
       fileName: baseName,
-      sizeBytes: only.size,
-      fileSize: formatBytes(only.size),
+      sizeBytes: placed.size,
+      fileSize: formatBytes(placed.size),
     });
-    outputDir = entry.jobDir;
+    outputDir = baseTargetDir;
     entry.data.outputFileName = baseName;
-    entry.data.localFilePath = destPath;
-    entry.data.fileSize = formatBytes(only.size);
+    entry.data.localFilePath = placed.destPath;
+    entry.data.fileSize = formatBytes(placed.size);
   } else {
-    // Multi-file job (or media + sidecar subtitles/lyrics): group into a dedicated subfolder
-    fs.mkdirSync(entry.jobDir, { recursive: true });
-    const targetSubdir =
-      isDesktop || hasCustomDownloadDir()
-        ? resolveUniqueSubdir(entry.jobDir, entry.data.title || 'Collection')
-        : entry.jobDir;
+    fs.mkdirSync(baseTargetDir, { recursive: true });
+    let targetSubdir = baseTargetDir;
+    if (useDirectFilesystemRules && !alreadyPlaylistScoped) {
+      const safeName = sanitizeFolderSegment(entry.data.title || 'Collection', 'Collection');
+      targetSubdir =
+        duplicateMode === 'rename'
+          ? resolveUniqueSubdir(baseTargetDir, safeName)
+          : path.join(baseTargetDir, safeName);
+    }
     fs.mkdirSync(targetSubdir, { recursive: true });
 
     let totalBytes = 0;
@@ -756,25 +1067,20 @@ function finalizeJobOutputs(entry: InternalJob): number {
     let firstFileName = '';
 
     for (const file of stagedFiles) {
-      const normalizedRel = file.rel
-        .split('/')
-        .filter((seg) => seg && seg !== '.' && seg !== '..')
-        .join(path.sep);
-      const destPath = resolveConfinedPath(targetSubdir, normalizedRel);
-      if (!destPath) continue;
-      moveFileSafe(file.abs, destPath);
-      const relPosix = path.relative(targetSubdir, destPath).replace(/\\/g, '/');
-      const fileName = path.basename(destPath);
+      const placed = placeFile(file.abs, targetSubdir, file.rel, file.size);
+      if (!placed) continue;
+      const relPosix = path.relative(targetSubdir, placed.destPath).replace(/\\/g, '/');
+      const fileName = path.basename(placed.destPath);
       if (!firstFileAbs) {
-        firstFileAbs = destPath;
+        firstFileAbs = placed.destPath;
         firstFileName = fileName;
       }
-      totalBytes += file.size;
+      totalBytes += placed.size;
       outputFiles.push({
         relativePath: relPosix,
         fileName,
-        sizeBytes: file.size,
-        fileSize: formatBytes(file.size),
+        sizeBytes: placed.size,
+        fileSize: formatBytes(placed.size),
       });
     }
 
@@ -813,6 +1119,16 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       processQueue();
       return;
     }
+  }
+
+  if (engine === 'spotdl' && jobEntry.data.settings.subtitlesOnly) {
+    jobEntry.data.status = 'failed';
+    jobEntry.data.errorMessage =
+      'Subtitles-only mode is not supported for Spotify links.';
+    saveJobsToDisk();
+    broadcastJobs();
+    processQueue();
+    return;
   }
 
   if (engine === 'spotdl' && jobEntry.data.settings.thumbnailOnly) {
@@ -1151,12 +1467,15 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
     jobEntry.process = null;
     safeRemoveDir(jobEntry.stagingDir);
     if (jobEntry.data.status !== 'canceled') {
-      jobEntry.data.status = 'failed';
-      jobEntry.data.speed = '';
-      jobEntry.data.speedBytesPerSec = 0;
-      jobEntry.data.errorMessage = err.message || 'Unable to start download process.';
-      saveJobsToDisk();
-      broadcastJobs();
+      const errMsg = err.message || 'Unable to start download process.';
+      if (!scheduleAutoRetryIfEligible(jobEntry, errMsg)) {
+        jobEntry.data.status = 'failed';
+        jobEntry.data.speed = '';
+        jobEntry.data.speedBytesPerSec = 0;
+        jobEntry.data.errorMessage = errMsg;
+        saveJobsToDisk();
+        broadcastJobs();
+      }
     }
     void processQueue();
   });
@@ -1181,21 +1500,28 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       if (code === 0) {
         const savedCount = finalizeJobOutputs(jobEntry);
         if (savedCount === 0) {
-          jobEntry.data.status = 'failed';
-          jobEntry.data.speed = '';
-          jobEntry.data.speedBytesPerSec = 0;
-          jobEntry.data.eta = '';
           const parsed = stderrBuffer.trim()
             ? parseFriendlyError(stderrBuffer, engine)
             : '';
-          jobEntry.data.errorMessage =
+          const errMsg =
             parsed && parsed !== 'Download could not be completed.'
               ? parsed
               : engine === 'spotdl'
                 ? 'No matching audio file was saved for this Spotify link. Try another Audio Source in Presets.'
-                : jobEntry.data.settings.thumbnailOnly
-                  ? 'No thumbnail image was available for this link.'
-                  : 'No media file was saved for this link.';
+                : jobEntry.data.settings.subtitlesOnly
+                  ? 'No subtitles or transcript were available for this link.'
+                  : jobEntry.data.settings.thumbnailOnly
+                    ? 'No thumbnail image was available for this link.'
+                    : 'No media file was saved for this link.';
+          if (scheduleAutoRetryIfEligible(jobEntry, errMsg)) {
+            void processQueue();
+            return;
+          }
+          jobEntry.data.status = 'failed';
+          jobEntry.data.speed = '';
+          jobEntry.data.speedBytesPerSec = 0;
+          jobEntry.data.eta = '';
+          jobEntry.data.errorMessage = errMsg;
         } else {
           jobEntry.data.status = 'completed';
           jobEntry.data.progress = 100;
@@ -1206,21 +1532,27 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
         }
       } else {
         safeRemoveDir(jobEntry.stagingDir);
-        jobEntry.data.status = 'failed';
-        jobEntry.data.speed = '';
-        jobEntry.data.speedBytesPerSec = 0;
-        jobEntry.data.eta = '';
+        let errMsg: string;
         if (
           !jobEntry.data.settings.network.proxyUrl &&
           isLikelyNetworkErrorText(stderrBuffer)
         ) {
           const conn = await checkInternetConnectivity(true);
-          jobEntry.data.errorMessage = conn.online
+          errMsg = conn.online
             ? parseFriendlyError(stderrBuffer, engine)
             : "You're offline. Reconnect to download media.";
         } else {
-          jobEntry.data.errorMessage = parseFriendlyError(stderrBuffer, engine);
+          errMsg = parseFriendlyError(stderrBuffer, engine);
         }
+        if (scheduleAutoRetryIfEligible(jobEntry, errMsg)) {
+          void processQueue();
+          return;
+        }
+        jobEntry.data.status = 'failed';
+        jobEntry.data.speed = '';
+        jobEntry.data.speedBytesPerSec = 0;
+        jobEntry.data.eta = '';
+        jobEntry.data.errorMessage = errMsg;
       }
 
       saveJobsToDisk();
@@ -1489,7 +1821,15 @@ export function enqueueJob(params: {
   };
 
   const seq = nextJobSeq++;
-  jobs.set(id, { seq, data: job, process: null, killTimer: null, jobDir, stagingDir });
+  jobs.set(id, {
+    seq,
+    data: job,
+    process: null,
+    killTimer: null,
+    retryTimer: null,
+    jobDir,
+    stagingDir,
+  });
   saveJobsToDisk();
   broadcastJobs();
   processQueue();
@@ -1499,6 +1839,7 @@ export function enqueueJob(params: {
 export function cancelJob(id: string, immediateForce = false): DownloadJob | null {
   const entry = jobs.get(id);
   if (!entry) return null;
+  clearRetryTimer(entry);
   entry.data.status = 'canceled';
   entry.data.speed = '';
   entry.data.speedBytesPerSec = 0;
@@ -1513,6 +1854,8 @@ export function cancelJob(id: string, immediateForce = false): DownloadJob | nul
 export function retryJob(id: string): DownloadJob | null {
   const entry = jobs.get(id);
   if (!entry) return null;
+  clearRetryTimer(entry);
+  entry.data.retryCount = 0;
   entry.data.status = 'queued';
   entry.data.progress = 0;
   entry.data.speed = '';
@@ -1536,6 +1879,7 @@ export function retryJob(id: string): DownloadJob | null {
 export function removeJob(id: string): boolean {
   const entry = jobs.get(id);
   if (!entry) return false;
+  clearRetryTimer(entry);
   if (entry.process) {
     entry.data.status = 'canceled';
     killProcessTree(entry);
@@ -1561,6 +1905,7 @@ export function clearFinishedJobs(): void {
       entry.data.status === 'failed' ||
       entry.data.status === 'canceled'
     ) {
+      clearRetryTimer(entry);
       if (entry.process) {
         entry.data.status = 'canceled';
         killProcessTree(entry);

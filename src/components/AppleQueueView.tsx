@@ -469,7 +469,11 @@ export function AppleQueueView({
 
                       <div className="flex min-w-0 flex-nowrap items-center gap-1.5 text-[11px] tabular-nums sm:gap-2 sm:text-xs">
                         <span
-                          className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-semibold sm:h-[22px] sm:text-[11px] whitespace-nowrap ${statusBadge.className}`}
+                          className={`inline-flex h-5 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-semibold sm:h-[22px] sm:text-[11px] whitespace-nowrap ${
+                            job.status === 'queued' && (job.retryCount ?? 0) > 0
+                              ? 'bg-[#FF9500]/15 text-[#C96A00] dark:bg-[#FF9F0A]/20 dark:text-[#FFB340]'
+                              : statusBadge.className
+                          }`}
                         >
                           {job.status === 'completed' && (
                             <CheckCircle2 className="h-3 w-3 shrink-0" />
@@ -480,7 +484,9 @@ export function AppleQueueView({
                           <span>
                             {job.status === 'downloading'
                               ? `Downloading · ${Math.round(job.progress)}%`
-                              : statusBadge.label}
+                              : job.status === 'queued' && (job.retryCount ?? 0) > 0
+                                ? `Retrying (${job.retryCount})`
+                                : statusBadge.label}
                           </span>
                         </span>
 

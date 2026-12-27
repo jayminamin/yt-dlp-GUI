@@ -17,7 +17,9 @@ export type OutputContainer = VideoContainer | AudioContainer;
 export type AudioQualityLevel = 'best' | '256k' | '192k' | '128k';
 export type ThumbnailFormat = 'jpg' | 'png' | 'webp' | 'original';
 
-export type SubtitleFormat = 'srt' | 'vtt' | 'ass';
+export type SubtitleFormat = 'srt' | 'vtt' | 'ass' | 'txt';
+export type SubfolderMode = 'none' | 'playlist' | 'creator' | 'source' | 'date';
+export type DuplicateMode = 'rename' | 'overwrite' | 'skip';
 export type SponsorBlockMode = 'off' | 'remove' | 'mark';
 export type SponsorBlockCategory =
   | 'sponsor'
@@ -122,6 +124,9 @@ export interface DownloadSettings {
   writeThumbnailFile: boolean;
   thumbnailOnly?: boolean;
   thumbnailFormat?: ThumbnailFormat;
+  subtitlesOnly?: boolean;
+  subfolderMode?: SubfolderMode;
+  duplicateMode?: DuplicateMode;
   writeDescriptionFile: boolean;
   embedChapters: boolean;
   splitChapters: boolean;
@@ -250,6 +255,7 @@ export interface DownloadJob {
   outputDir?: string | null;
   isMultiFile?: boolean;
   engine?: MediaEngineType;
+  retryCount?: number;
   errorMessage: string | null;
   createdAt: number;
   completedAt: number | null;
@@ -273,6 +279,7 @@ export interface EngineStatus {
   checkingUpdate: boolean;
   lastUpdateCheckAt: number | null;
   autoCheckUpdates: boolean;
+  autoRetryAttempts?: number;
   updateReleaseUrl: string | null;
   spotdlEnabled: boolean;
   spotdlReady: boolean;
@@ -344,6 +351,9 @@ export const DEFAULT_SETTINGS: DownloadSettings = {
   writeThumbnailFile: false,
   thumbnailOnly: false,
   thumbnailFormat: 'jpg',
+  subtitlesOnly: false,
+  subfolderMode: 'none',
+  duplicateMode: 'rename',
   writeDescriptionFile: false,
   embedChapters: false,
   splitChapters: false,
@@ -368,6 +378,9 @@ export function cloneSettings(s: DownloadSettings): DownloadSettings {
     ...s,
     thumbnailOnly: Boolean(s.thumbnailOnly),
     thumbnailFormat: s.thumbnailFormat ?? 'jpg',
+    subtitlesOnly: Boolean(s.subtitlesOnly),
+    subfolderMode: s.subfolderMode ?? 'none',
+    duplicateMode: s.duplicateMode ?? 'rename',
     subtitles: { ...s.subtitles },
     sponsorBlock: {
       mode: s.sponsorBlock.mode,

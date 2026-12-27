@@ -50,6 +50,7 @@ interface SettingsViewProps {
   onUpdateEngine: () => void;
   onCheckForUpdates: () => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onChangeAutoRetryAttempts?: (count: number) => void;
   onToggleSpotdl?: (enabled: boolean) => void;
   onInstallSpotdl?: () => void;
   onUpdateSpotdl?: () => void;
@@ -85,6 +86,7 @@ export function SettingsView({
   onUpdateEngine,
   onCheckForUpdates,
   onToggleAutoCheckUpdates,
+  onChangeAutoRetryAttempts,
   onToggleSpotdl,
   onInstallSpotdl,
   onUpdateSpotdl,
@@ -180,6 +182,7 @@ export function SettingsView({
             onUpdateEngine={onUpdateEngine}
             onCheckForUpdates={onCheckForUpdates}
             onToggleAutoCheckUpdates={onToggleAutoCheckUpdates}
+            onChangeAutoRetryAttempts={onChangeAutoRetryAttempts}
             onToggleSpotdl={onToggleSpotdl}
             onInstallSpotdl={onInstallSpotdl}
             onUpdateSpotdl={onUpdateSpotdl}

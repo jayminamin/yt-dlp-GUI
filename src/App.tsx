@@ -778,6 +778,23 @@ export default function App() {
     }
   };
 
+  const handleChangeAutoRetryAttempts = async (count: number) => {
+    try {
+      const status = await updateEnginePreferences({ autoRetryAttempts: count });
+      setEngineStatus(status);
+      showToast(
+        count === 0
+          ? 'Auto-retry turned off.'
+          : `Auto-retry set to ${count} ${count === 1 ? 'attempt' : 'attempts'}.`,
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to save retry setting.',
+        'error',
+      );
+    }
+  };
+
   const handleToggleSpotdl = async (enabled: boolean) => {
     setSpotdlBusy(true);
     try {
@@ -2284,6 +2301,7 @@ export default function App() {
               onUpdateEngine={() => void handleUpdateEngine()}
               onCheckForUpdates={() => void handleCheckForUpdates()}
               onToggleAutoCheckUpdates={(enabled) => void handleToggleAutoCheckUpdates(enabled)}
+              onChangeAutoRetryAttempts={(count) => void handleChangeAutoRetryAttempts(count)}
               onToggleSpotdl={(enabled) => void handleToggleSpotdl(enabled)}
               onInstallSpotdl={() => void handleInstallSpotdl()}
               onUpdateSpotdl={() => void handleUpdateSpotdl()}

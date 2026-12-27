@@ -1032,6 +1032,9 @@ export function parseSpotdlOutputLine(line: string): SpotdlProgressEvent | null 
 }
 
 export function summarizeSpotdlQuality(settings: DownloadSettings): string {
+  if (settings.subtitlesOnly) {
+    return 'Spotify · Subtitles';
+  }
   if (settings.thumbnailOnly) {
     const thumbFmt = settings.thumbnailFormat ?? 'jpg';
     return thumbFmt === 'original'

@@ -90,7 +90,8 @@ export async function checkMediaEngineUpdates(): Promise<
 }
 
 export async function updateEnginePreferences(prefs: {
-  autoCheckUpdates: boolean;
+  autoCheckUpdates?: boolean;
+  autoRetryAttempts?: number;
 }): Promise<EngineStatus> {
   const res = await fetch('/api/engine/preferences', {
     method: 'POST',

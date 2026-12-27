@@ -22,6 +22,7 @@ import {
   OctagonX,
   Radio,
   RefreshCw,
+  RotateCcw,
   Shield,
   Split,
   Sun,
@@ -32,6 +33,7 @@ import {
   type AudioQualityLevel,
   type CookiesBrowser,
   type DownloadSettings,
+  type DuplicateMode,
   type EngineStatus,
   type FilenameStyle,
   type NetworkSettings,
@@ -42,6 +44,7 @@ import {
   type SponsorBlockMode,
   type SpotdlAudioProvider,
   type SpotdlLyricsProvider,
+  type SubfolderMode,
   type SubtitleFormat,
   type ThumbnailFormat,
   type VideoCodecPref,
@@ -101,15 +104,19 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
     isAudioContainerType(settings.container);
 
   const thumbnailOnly = Boolean(settings.thumbnailOnly);
+  const subtitlesOnly = Boolean(settings.subtitlesOnly);
   const thumbnailFormat: ThumbnailFormat = settings.thumbnailFormat ?? 'jpg';
-  const videoEnabled = !thumbnailOnly && !isAudioOnly;
-  const audioEnabled = !thumbnailOnly && (isAudioOnly || settings.includeAudio !== false);
+  const videoEnabled = !thumbnailOnly && !subtitlesOnly && !isAudioOnly;
+  const audioEnabled =
+    !thumbnailOnly && !subtitlesOnly && (isAudioOnly || settings.includeAudio !== false);
   const canEmbedThumbnail =
-    !thumbnailOnly && settings.container !== 'webm' && settings.container !== 'wav';
-  const embedThumbnailChecked = !thumbnailOnly && Boolean(settings.embedThumbnail);
-  const saveSeparateImageChecked = thumbnailOnly || Boolean(settings.writeThumbnailFile);
+    !thumbnailOnly && !subtitlesOnly && settings.container !== 'webm' && settings.container !== 'wav';
+  const embedThumbnailChecked = !thumbnailOnly && !subtitlesOnly && Boolean(settings.embedThumbnail);
+  const saveSeparateImageChecked =
+    thumbnailOnly || (!subtitlesOnly && Boolean(settings.writeThumbnailFile));
   const includeThumbnail =
-    thumbnailOnly || Boolean(settings.embedThumbnail) || Boolean(settings.writeThumbnailFile);
+    thumbnailOnly ||
+    (!subtitlesOnly && (Boolean(settings.embedThumbnail) || Boolean(settings.writeThumbnailFile)));
 
   const videoQualityValue =
     settings.quality === 'custom' || settings.quality.startsWith('audio_')
@@ -128,18 +135,34 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
   const handleToggleVideo = (nextVideo: boolean) => {
     if (!nextVideo) {
       if (!audioEnabled) {
-        onUpdateSettings((prev) => ({
-          ...prev,
-          thumbnailOnly: true,
-          writeThumbnailFile: true,
-          includeAudio: false,
-          selectedVideoFormatId: '',
-          selectedAudioFormatId: '',
-        }));
+        onUpdateSettings((prev) => {
+          const preferSubsOnly =
+            prev.subtitles.enabled && !prev.embedThumbnail && !prev.writeThumbnailFile;
+          return preferSubsOnly
+            ? {
+                ...prev,
+                thumbnailOnly: false,
+                subtitlesOnly: true,
+                subtitles: { ...prev.subtitles, enabled: true, embedInVideo: false },
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              }
+            : {
+                ...prev,
+                thumbnailOnly: true,
+                subtitlesOnly: false,
+                writeThumbnailFile: true,
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              };
+        });
       } else {
         onUpdateSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           quality: 'audio_mp3',
           container: isAudioContainerType(prev.container) ? prev.container : 'mp3',
           includeAudio: true,
@@ -151,6 +174,7 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
       onUpdateSettings((prev) => ({
         ...prev,
         thumbnailOnly: false,
+        subtitlesOnly: false,
         quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
         container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
         selectedVideoFormatId: '',
@@ -162,27 +186,44 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
   const handleToggleAudio = (nextAudio: boolean) => {
     if (!nextAudio) {
       if (!videoEnabled) {
-        onUpdateSettings((prev) => ({
-          ...prev,
-          thumbnailOnly: true,
-          writeThumbnailFile: true,
-          includeAudio: false,
-          selectedVideoFormatId: '',
-          selectedAudioFormatId: '',
-        }));
+        onUpdateSettings((prev) => {
+          const preferSubsOnly =
+            prev.subtitles.enabled && !prev.embedThumbnail && !prev.writeThumbnailFile;
+          return preferSubsOnly
+            ? {
+                ...prev,
+                thumbnailOnly: false,
+                subtitlesOnly: true,
+                subtitles: { ...prev.subtitles, enabled: true, embedInVideo: false },
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              }
+            : {
+                ...prev,
+                thumbnailOnly: true,
+                subtitlesOnly: false,
+                writeThumbnailFile: true,
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              };
+        });
       } else {
         onUpdateSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           includeAudio: false,
           selectedAudioFormatId: '',
         }));
       }
     } else {
-      if (thumbnailOnly) {
+      if (thumbnailOnly || subtitlesOnly) {
         onUpdateSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           quality: 'audio_mp3',
           container: isAudioContainerType(prev.container) ? prev.container : 'mp3',
           includeAudio: true,
@@ -193,6 +234,7 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
         onUpdateSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           includeAudio: true,
         }));
       }
@@ -203,33 +245,47 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
     if (nextInclude) {
       onUpdateSettings((prev) => {
         const supportsEmbed = prev.container !== 'webm' && prev.container !== 'wav';
-        if (prev.thumbnailOnly) {
+        if (prev.thumbnailOnly || prev.subtitlesOnly) {
           return {
             ...prev,
             thumbnailOnly: true,
+            subtitlesOnly: false,
             writeThumbnailFile: true,
             thumbnailFormat: prev.thumbnailFormat ?? 'jpg',
           };
         }
         return {
           ...prev,
+          subtitlesOnly: false,
           embedThumbnail: supportsEmbed ? true : prev.embedThumbnail,
           writeThumbnailFile: supportsEmbed ? prev.writeThumbnailFile : true,
           thumbnailFormat: prev.thumbnailFormat ?? 'jpg',
         };
       });
     } else if (thumbnailOnly) {
-      onUpdateSettings((prev) => ({
-        ...prev,
-        thumbnailOnly: false,
-        embedThumbnail: false,
-        writeThumbnailFile: false,
-        quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
-        container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
-        includeAudio: true,
-        selectedVideoFormatId: '',
-        selectedAudioFormatId: '',
-      }));
+      onUpdateSettings((prev) =>
+        prev.subtitles.enabled
+          ? {
+              ...prev,
+              thumbnailOnly: false,
+              subtitlesOnly: true,
+              embedThumbnail: false,
+              writeThumbnailFile: false,
+              subtitles: { ...prev.subtitles, enabled: true, embedInVideo: false },
+            }
+          : {
+              ...prev,
+              thumbnailOnly: false,
+              subtitlesOnly: false,
+              embedThumbnail: false,
+              writeThumbnailFile: false,
+              quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
+              container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
+              includeAudio: true,
+              selectedVideoFormatId: '',
+              selectedAudioFormatId: '',
+            },
+      );
     } else {
       onUpdateSettings((prev) => ({
         ...prev,
@@ -344,13 +400,13 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
         icon={Music}
         iconColor="#FF9500"
         footer={
-          thumbnailOnly
+          subtitlesOnly || thumbnailOnly
             ? 'Video and Audio are off. Turn on Include Video or Include Audio above to download media.'
             : videoEnabled
               ? audioEnabled
                 ? 'Turn off Include Video above to save standalone MP3, M4A, or FLAC audio files.'
                 : 'Audio is muted; video downloads will save without sound.'
-              : 'Turn off Include Audio to download thumbnails only.'
+              : 'Turn off Include Audio to save thumbnails or subtitles only.'
         }
       >
         <SettingRow
@@ -569,22 +625,74 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
     })),
   ];
 
+  const subtitlesOnly = Boolean(settings.subtitlesOnly);
+  const subsActive = subtitlesOnly || settings.subtitles.enabled;
+
+  const handleToggleIncludeSubtitles = (nextInclude: boolean) => {
+    if (nextInclude) {
+      onUpdateSettings((prev) =>
+        prev.thumbnailOnly
+          ? {
+              ...prev,
+              thumbnailOnly: false,
+              subtitlesOnly: true,
+              subtitles: {
+                ...prev.subtitles,
+                enabled: true,
+                embedInVideo: false,
+              },
+            }
+          : {
+              ...prev,
+              subtitlesOnly: false,
+              subtitles: { ...prev.subtitles, enabled: true },
+            },
+      );
+    } else if (subtitlesOnly) {
+      onUpdateSettings((prev) => ({
+        ...prev,
+        subtitlesOnly: false,
+        thumbnailOnly: false,
+        subtitles: { ...prev.subtitles, enabled: false },
+        quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
+        container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
+        includeAudio: true,
+        selectedVideoFormatId: '',
+        selectedAudioFormatId: '',
+      }));
+    } else {
+      onUpdateSettings((prev) => ({
+        ...prev,
+        subtitlesOnly: false,
+        subtitles: { ...prev.subtitles, enabled: false },
+      }));
+    }
+  };
+
   return (
     <div className="space-y-4 sm:space-y-6">
-      <GroupedCard title="Subtitles & Captions" icon={Captions} iconColor="#30B0C7">
+      <GroupedCard
+        title="Subtitles & Captions"
+        icon={Captions}
+        iconColor="#30B0C7"
+        footer={
+          subtitlesOnly
+            ? 'Video and Audio are off — only the subtitle or plain-text transcript file will be saved.'
+            : 'Turn off Video and Audio above to save subtitles or transcripts only. Choose Plain Text Transcript (.txt) to strip timestamps.'
+        }
+      >
         <SettingRow
-          title="Download Subtitles"
-          description="Fetch available closed captions with your download"
+          title="Include Subtitles"
+          description={
+            subtitlesOnly
+              ? 'Saving captions or transcript only while Video and Audio are turned off'
+              : 'Fetch available closed captions with your download'
+          }
           control={
             <AppleSwitch
-              checked={settings.subtitles.enabled}
-              label="Download Subtitles"
-              onChange={(enabled) =>
-                onUpdateSettings((prev) => ({
-                  ...prev,
-                  subtitles: { ...prev.subtitles, enabled },
-                }))
-              }
+              checked={subsActive}
+              label="Include Subtitles"
+              onChange={handleToggleIncludeSubtitles}
             />
           }
         />
@@ -595,7 +703,7 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
           control={
             <AppleSelect
               ariaLabel="Subtitle language"
-              disabled={!settings.subtitles.enabled}
+              disabled={!subsActive}
               value={settings.subtitles.language}
               onChange={(language) =>
                 onUpdateSettings((prev) => ({
@@ -614,7 +722,7 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
           description="Fallback to automatic speech captions if manual subtitles are missing"
           control={
             <AppleSwitch
-              disabled={!settings.subtitles.enabled}
+              disabled={!subsActive}
               checked={settings.subtitles.includeAutoGenerated}
               label="Include Auto-Generated Captions"
               onChange={(includeAutoGenerated) =>
@@ -629,11 +737,15 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
 
         <SettingRow
           title="Embed Inside Video"
-          description="Turn off to export a separate subtitle file instead"
+          description={
+            subtitlesOnly
+              ? 'Unavailable while Video and Audio are off (no video file to embed into)'
+              : 'Turn off to export a separate subtitle file instead'
+          }
           control={
             <AppleSwitch
-              disabled={!settings.subtitles.enabled}
-              checked={settings.subtitles.embedInVideo}
+              disabled={!subsActive || subtitlesOnly}
+              checked={!subtitlesOnly && settings.subtitles.embedInVideo}
               label="Embed Inside Video"
               onChange={(embedInVideo) =>
                 onUpdateSettings((prev) => ({
@@ -645,34 +757,40 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
           }
         />
 
-        {!settings.subtitles.embedInVideo && (
-          <SettingRow
-            title="Standalone Subtitle Format"
-            description="Format used when saving external subtitle files"
-            control={
-              <AppleSelect
-                ariaLabel="Standalone Subtitle Format"
-                disabled={!settings.subtitles.enabled}
-                value={settings.subtitles.format}
-                onChange={(val) =>
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    subtitles: {
-                      ...prev.subtitles,
-                      format: val as SubtitleFormat,
-                    },
-                  }))
-                }
-                options={[
-                  { value: 'srt', label: 'SRT (Standard)' },
-                  { value: 'vtt', label: 'WebVTT (.vtt)' },
-                  { value: 'ass', label: 'ASS (Styled)' },
-                ]}
-                className={selectWidthClass}
-              />
-            }
-          />
-        )}
+        <SettingRow
+          title="Standalone Format"
+          disabled={!subsActive || (!subtitlesOnly && settings.subtitles.embedInVideo)}
+          description={
+            !subsActive
+              ? 'Enable Include Subtitles to choose a standalone format'
+              : !subtitlesOnly && settings.subtitles.embedInVideo
+                ? 'Turn off Embed Inside Video to save a separate subtitle or transcript file'
+                : 'Format used when saving external subtitle or transcript files'
+          }
+          control={
+            <AppleSelect
+              ariaLabel="Standalone Format"
+              disabled={!subsActive || (!subtitlesOnly && settings.subtitles.embedInVideo)}
+              value={settings.subtitles.format}
+              onChange={(val) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  subtitles: {
+                    ...prev.subtitles,
+                    format: val as SubtitleFormat,
+                  },
+                }))
+              }
+              options={[
+                { value: 'srt', label: 'SRT (Standard)' },
+                { value: 'vtt', label: 'WebVTT (.vtt)' },
+                { value: 'ass', label: 'ASS (Styled)' },
+                { value: 'txt', label: 'Plain Text Transcript (.txt)' },
+              ]}
+              className={selectWidthClass}
+            />
+          }
+        />
       </GroupedCard>
 
       <GroupedCard title="Chapters" icon={Split} iconColor="#5856D6">
@@ -681,7 +799,8 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
           description="Include clickable timeline chapters in supported players"
           control={
             <AppleSwitch
-              checked={settings.embedChapters}
+              disabled={subtitlesOnly}
+              checked={!subtitlesOnly && settings.embedChapters}
               label="Embed Chapter Markers"
               onChange={(embedChapters) =>
                 onUpdateSettings((prev) => ({ ...prev, embedChapters }))
@@ -695,7 +814,8 @@ export function SubtitlesChaptersView({ settings, onUpdateSettings }: SettingsSe
           description="Automatically splits long videos into separate files for each chapter"
           control={
             <AppleSwitch
-              checked={settings.splitChapters}
+              disabled={subtitlesOnly}
+              checked={!subtitlesOnly && settings.splitChapters}
               label="Split Video by Chapters"
               onChange={(splitChapters) =>
                 onUpdateSettings((prev) => ({ ...prev, splitChapters }))
@@ -751,21 +871,25 @@ export function SponsorBlockView({ settings, onUpdateSettings }: SettingsSection
           }
         />
 
-        {settings.sponsorBlock.mode !== 'off' &&
-          ALL_SPONSORBLOCK_CATEGORIES.map((cat) => (
+        {ALL_SPONSORBLOCK_CATEGORIES.map((cat) => {
+          const isOff = settings.sponsorBlock.mode === 'off';
+          return (
             <SettingRow
               key={cat.id}
               title={cat.label}
+              disabled={isOff}
               description={cat.description}
               control={
                 <AppleSwitch
+                  disabled={isOff}
                   checked={settings.sponsorBlock.categories.includes(cat.id)}
                   label={cat.label}
                   onChange={() => toggleCategory(cat.id)}
                 />
               }
             />
-          ))}
+          );
+        })}
       </GroupedCard>
     </div>
   );
@@ -801,45 +925,45 @@ export function PlaylistsView({ settings, onUpdateSettings }: SettingsSectionPro
           }
         />
 
-        {settings.playlist.mode === 'range' && (
-          <SettingRow
-            title="Playlist Items"
-            description="Specify playlist item indices to download, such as 1-5 or 1,3,7-10"
-            control={
-              <input
-                type="text"
-                value={settings.playlist.items}
-                onChange={(e) =>
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    playlist: { ...prev.playlist, items: e.target.value },
-                  }))
-                }
-                placeholder="1-5"
-                className="h-7 w-24 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-36 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C] tabular-nums"
-              />
-            }
-          />
-        )}
+        <SettingRow
+          title="Playlist Items"
+          disabled={settings.playlist.mode !== 'range'}
+          description="Specify playlist item indices to download, such as 1-5 or 1,3,7-10"
+          control={
+            <input
+              type="text"
+              disabled={settings.playlist.mode !== 'range'}
+              value={settings.playlist.items}
+              onChange={(e) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  playlist: { ...prev.playlist, items: e.target.value },
+                }))
+              }
+              placeholder="1-5"
+              className="h-7 w-24 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-36 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C] tabular-nums"
+            />
+          }
+        />
 
-        {settings.playlist.mode !== 'single' && (
-          <SettingRow
-            title="Reverse Playlist Order"
-            description="Download items starting from the end of the list"
-            control={
-              <AppleSwitch
-                checked={settings.playlist.reverse}
-                label="Reverse Playlist Order"
-                onChange={(reverse) =>
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    playlist: { ...prev.playlist, reverse },
-                  }))
-                }
-              />
-            }
-          />
-        )}
+        <SettingRow
+          title="Reverse Playlist Order"
+          disabled={settings.playlist.mode === 'single'}
+          description="Download items starting from the end of the list"
+          control={
+            <AppleSwitch
+              disabled={settings.playlist.mode === 'single'}
+              checked={settings.playlist.reverse}
+              label="Reverse Playlist Order"
+              onChange={(reverse) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  playlist: { ...prev.playlist, reverse },
+                }))
+              }
+            />
+          }
+        />
 
         <SettingRow
           title="Record Live Streams From Start"
@@ -891,6 +1015,54 @@ export function FileNamingMetadataView({
                 { value: 'title_quality', label: 'Video Title [Resolution]' },
                 { value: 'playlist_title', label: '01 - Playlist Title' },
                 { value: 'date_title', label: 'Upload Date - Title' },
+              ]}
+              className={selectWidthClass}
+            />
+          }
+        />
+
+        <SettingRow
+          title="Auto-Subfolders"
+          description="Automatically organize saved files into subfolders inside your destination"
+          control={
+            <AppleSelect
+              ariaLabel="Auto-Subfolders"
+              value={settings.subfolderMode ?? 'none'}
+              onChange={(val) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  subfolderMode: val as SubfolderMode,
+                }))
+              }
+              options={[
+                { value: 'none', label: 'None (Save directly)' },
+                { value: 'playlist', label: 'By Playlist / Collection' },
+                { value: 'creator', label: 'By Creator / Artist' },
+                { value: 'source', label: 'By Website / Source' },
+                { value: 'date', label: 'By Year / Month' },
+              ]}
+              className={selectWidthClass}
+            />
+          }
+        />
+
+        <SettingRow
+          title="Duplicate Files"
+          description="What to do when a file with the same name already exists in the folder"
+          control={
+            <AppleSelect
+              ariaLabel="Duplicate Files"
+              value={settings.duplicateMode ?? 'rename'}
+              onChange={(val) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  duplicateMode: val as DuplicateMode,
+                }))
+              }
+              options={[
+                { value: 'rename', label: 'Rename (Add number)' },
+                { value: 'overwrite', label: 'Overwrite Existing' },
+                { value: 'skip', label: 'Skip Existing' },
               ]}
               className={selectWidthClass}
             />
@@ -1061,6 +1233,7 @@ export function GlobalSettingsView({
   onUpdateEngine,
   onCheckForUpdates,
   onToggleAutoCheckUpdates,
+  onChangeAutoRetryAttempts,
   onToggleSpotdl,
   onInstallSpotdl,
   onUpdateSpotdl,
@@ -1088,6 +1261,7 @@ export function GlobalSettingsView({
   onUpdateEngine: () => void;
   onCheckForUpdates: () => void;
   onToggleAutoCheckUpdates: (enabled: boolean) => void;
+  onChangeAutoRetryAttempts?: (count: number) => void;
   onToggleSpotdl?: (enabled: boolean) => void;
   onInstallSpotdl?: () => void;
   onUpdateSpotdl?: () => void;
@@ -1301,6 +1475,31 @@ export function GlobalSettingsView({
           }
         />
       </GroupedCard>
+
+      {onChangeAutoRetryAttempts && (
+        <GroupedCard title="Downloads & Queue">
+          <SettingRow
+            title="Auto-Retry on Failure"
+            description="Automatically retries temporary failures like rate limits or network hiccups before marking Failed"
+            icon={RotateCcw}
+            iconColor="#34C759"
+            control={
+              <AppleSelect
+                ariaLabel="Auto-Retry on Failure"
+                value={String(engineStatus?.autoRetryAttempts ?? 2)}
+                onChange={(val) => onChangeAutoRetryAttempts(Number(val))}
+                options={[
+                  { value: '0', label: 'Off' },
+                  { value: '1', label: '1 Retry' },
+                  { value: '2', label: '2 Retries' },
+                  { value: '3', label: '3 Retries' },
+                ]}
+                className={selectWidthClass}
+              />
+            }
+          />
+        </GroupedCard>
+      )}
 
       <GroupedCard title="Engine & Updates">
         <SettingRow

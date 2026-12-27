@@ -258,6 +258,7 @@ export function DownloadHomeView({
   const folderName = getFolderName(resolvedSaveDir);
 
   const isThumbnailOnly = Boolean(draftSettings.thumbnailOnly);
+  const isSubtitlesOnly = Boolean(draftSettings.subtitlesOnly);
 
   const isDraftAudioOnly =
     draftSettings.quality === 'audio_mp3' ||
@@ -265,16 +266,19 @@ export function DownloadHomeView({
     draftSettings.quality === 'audio_m4a' ||
     isAudioContainer(draftSettings.container);
 
-  const videoEnabled = !isThumbnailOnly && !isDraftAudioOnly && !isSpotifyOnly;
+  const videoEnabled =
+    !isThumbnailOnly && !isSubtitlesOnly && !isDraftAudioOnly && !isSpotifyOnly;
   const audioEnabled =
-    !isThumbnailOnly && (isDraftAudioOnly || isSpotifyOnly || draftSettings.includeAudio !== false);
+    !isThumbnailOnly &&
+    !isSubtitlesOnly &&
+    (isDraftAudioOnly || isSpotifyOnly || draftSettings.includeAudio !== false);
 
   useEffect(() => {
     const wasSpotify = wasSpotifyOnlyRef.current;
     wasSpotifyOnlyRef.current = isSpotifyOnly;
 
     if (isSpotifyOnly && !wasSpotify) {
-      if (!isDraftAudioOnly && !isThumbnailOnly) {
+      if (!isDraftAudioOnly && !isThumbnailOnly && !isSubtitlesOnly) {
         savedBeforeSpotifyRef.current = {
           quality: draftSettings.quality,
           container: draftSettings.container,
@@ -308,6 +312,7 @@ export function DownloadHomeView({
     isSpotifyOnly,
     isDraftAudioOnly,
     isThumbnailOnly,
+    isSubtitlesOnly,
     draftSettings.quality,
     draftSettings.container,
     draftSettings.includeAudio,
@@ -320,18 +325,34 @@ export function DownloadHomeView({
     if (isSpotifyOnly) return;
     if (!nextVideo) {
       if (!audioEnabled) {
-        onUpdateDraftSettings((prev) => ({
-          ...prev,
-          thumbnailOnly: true,
-          writeThumbnailFile: true,
-          includeAudio: false,
-          selectedVideoFormatId: '',
-          selectedAudioFormatId: '',
-        }));
+        onUpdateDraftSettings((prev) => {
+          const preferSubsOnly =
+            prev.subtitles.enabled && !prev.embedThumbnail && !prev.writeThumbnailFile;
+          return preferSubsOnly
+            ? {
+                ...prev,
+                thumbnailOnly: false,
+                subtitlesOnly: true,
+                subtitles: { ...prev.subtitles, enabled: true, embedInVideo: false },
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              }
+            : {
+                ...prev,
+                thumbnailOnly: true,
+                subtitlesOnly: false,
+                writeThumbnailFile: true,
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              };
+        });
       } else {
         onUpdateDraftSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           quality: 'audio_mp3',
           container: isAudioContainer(prev.container) ? prev.container : 'mp3',
           includeAudio: true,
@@ -343,6 +364,7 @@ export function DownloadHomeView({
       onUpdateDraftSettings((prev) => ({
         ...prev,
         thumbnailOnly: false,
+        subtitlesOnly: false,
         quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
         container: isAudioContainer(prev.container) ? 'mp4' : prev.container,
         selectedVideoFormatId: '',
@@ -355,27 +377,44 @@ export function DownloadHomeView({
     if (isSpotifyOnly && !nextAudio) return;
     if (!nextAudio) {
       if (!videoEnabled) {
-        onUpdateDraftSettings((prev) => ({
-          ...prev,
-          thumbnailOnly: true,
-          writeThumbnailFile: true,
-          includeAudio: false,
-          selectedVideoFormatId: '',
-          selectedAudioFormatId: '',
-        }));
+        onUpdateDraftSettings((prev) => {
+          const preferSubsOnly =
+            prev.subtitles.enabled && !prev.embedThumbnail && !prev.writeThumbnailFile;
+          return preferSubsOnly
+            ? {
+                ...prev,
+                thumbnailOnly: false,
+                subtitlesOnly: true,
+                subtitles: { ...prev.subtitles, enabled: true, embedInVideo: false },
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              }
+            : {
+                ...prev,
+                thumbnailOnly: true,
+                subtitlesOnly: false,
+                writeThumbnailFile: true,
+                includeAudio: false,
+                selectedVideoFormatId: '',
+                selectedAudioFormatId: '',
+              };
+        });
       } else {
         onUpdateDraftSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           includeAudio: false,
           selectedAudioFormatId: '',
         }));
       }
     } else {
-      if (isThumbnailOnly) {
+      if (isThumbnailOnly || isSubtitlesOnly) {
         onUpdateDraftSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           quality: 'audio_mp3',
           container: isAudioContainer(prev.container) ? prev.container : 'mp3',
           includeAudio: true,
@@ -386,6 +425,7 @@ export function DownloadHomeView({
         onUpdateDraftSettings((prev) => ({
           ...prev,
           thumbnailOnly: false,
+          subtitlesOnly: false,
           includeAudio: true,
         }));
       }
@@ -1286,7 +1326,7 @@ export function DownloadHomeView({
                 <AppleSelect
                   id="mf-video-quality"
                   ariaLabel="Video quality"
-                  disabled={!hasFetched || !videoEnabled || isThumbnailOnly}
+                  disabled={!hasFetched || !videoEnabled || isThumbnailOnly || isSubtitlesOnly}
                   value={videoQualitySelectValue}
                   onChange={(val) => {
                     const next = val as QualityPresetId;
@@ -1322,7 +1362,7 @@ export function DownloadHomeView({
                 <AppleSelect
                   id="mf-video-format"
                   ariaLabel="Video format"
-                  disabled={!hasFetched || !videoEnabled || isThumbnailOnly}
+                  disabled={!hasFetched || !videoEnabled || isThumbnailOnly || isSubtitlesOnly}
                   value={videoFormatSelectValue}
                   onChange={(val) =>
                     onUpdateDraftSettings((prev) => ({
@@ -1399,7 +1439,7 @@ export function DownloadHomeView({
                   <AppleSelect
                     id="mf-audio-format"
                     ariaLabel="Audio format"
-                    disabled={!hasFetched || !audioEnabled || isThumbnailOnly}
+                    disabled={!hasFetched || !audioEnabled || isThumbnailOnly || isSubtitlesOnly}
                     value={audioFormatSelectValue}
                     onChange={(val) => {
                       const nextContainer = val as OutputContainer;
@@ -1442,7 +1482,9 @@ export function DownloadHomeView({
                 <AppleSelect
                   id="mf-audio-quality"
                   ariaLabel="Audio quality"
-                  disabled={!hasFetched || !audioEnabled || videoEnabled || isThumbnailOnly}
+                  disabled={
+                    !hasFetched || !audioEnabled || videoEnabled || isThumbnailOnly || isSubtitlesOnly
+                  }
                   value={draftSettings.audioQuality}
                   onChange={(val) =>
                     onUpdateDraftSettings((prev) => ({
@@ -1519,60 +1561,70 @@ export function DownloadHomeView({
                   />
                 </div>
 
-                {draftSettings.playlist.mode === 'range' && (
-                  <HoverHelpText
-                    align="right"
-                    description="Enter item numbers or ranges, e.g. 1-5 or 1,3,7-10"
-                    className="shrink-0"
-                  >
-                    <input
-                      type="text"
-                      disabled={!hasFetched || !hasPlaylistDetected}
-                      value={draftSettings.playlist.items}
-                      onChange={(e) =>
+                <HoverHelpText
+                  align="right"
+                  description="Enter item numbers or ranges, e.g. 1-5 or 1,3,7-10"
+                  className={`shrink-0 transition-opacity ${
+                    draftSettings.playlist.mode === 'range' ? 'opacity-100' : 'opacity-45'
+                  }`}
+                >
+                  <input
+                    type="text"
+                    disabled={
+                      !hasFetched ||
+                      !hasPlaylistDetected ||
+                      draftSettings.playlist.mode !== 'range'
+                    }
+                    value={draftSettings.playlist.items}
+                    onChange={(e) =>
+                      onUpdateDraftSettings((prev) => ({
+                        ...prev,
+                        playlist: { ...prev.playlist, items: e.target.value },
+                      }))
+                    }
+                    placeholder="1-5"
+                    aria-label="Playlist item range"
+                    className="h-7 w-14 shrink-0 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:h-8 sm:w-20 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
+                  />
+                </HoverHelpText>
+
+                <HoverHelpText
+                  align="right"
+                  description="Download playlist entries in reverse order"
+                  className={`shrink-0 transition-opacity ${
+                    draftSettings.playlist.mode !== 'single' ? 'opacity-100' : 'opacity-45'
+                  }`}
+                >
+                  <label className="inline-flex shrink-0 items-center gap-1.5 pl-0.5 text-[11px] font-medium text-[#6E6E73] whitespace-nowrap sm:text-xs dark:text-[#98989D]">
+                    <span>Reverse</span>
+                    <AppleSwitch
+                      disabled={
+                        !hasFetched ||
+                        !hasPlaylistDetected ||
+                        draftSettings.playlist.mode === 'single'
+                      }
+                      checked={draftSettings.playlist.reverse}
+                      label="Reverse Playlist Order"
+                      onChange={(reverse) =>
                         onUpdateDraftSettings((prev) => ({
                           ...prev,
-                          playlist: { ...prev.playlist, items: e.target.value },
+                          playlist: { ...prev.playlist, reverse },
                         }))
                       }
-                      placeholder="1-5"
-                      aria-label="Playlist item range"
-                      className="h-7 w-14 shrink-0 rounded-lg border border-black/[0.11] bg-[#F2F3F6] px-2 text-[11px] text-[#1D1D1F] tabular-nums placeholder:text-[#8E8E93] focus:border-[#007AFF] focus:bg-white focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:h-8 sm:w-20 sm:px-2.5 sm:text-xs dark:border-white/[0.1] dark:bg-[#141417] dark:text-[#F5F5F7] dark:focus:border-[#0A84FF] dark:focus:bg-[#18181C]"
                     />
-                  </HoverHelpText>
-                )}
-
-                {draftSettings.playlist.mode !== 'single' && (
-                  <HoverHelpText
-                    align="right"
-                    description="Download playlist entries in reverse order"
-                    className="shrink-0"
-                  >
-                    <label className="inline-flex shrink-0 items-center gap-1.5 pl-0.5 text-[11px] font-medium text-[#6E6E73] whitespace-nowrap sm:text-xs dark:text-[#98989D]">
-                      <span>Reverse</span>
-                      <AppleSwitch
-                        disabled={!hasFetched || !hasPlaylistDetected}
-                        checked={draftSettings.playlist.reverse}
-                        label="Reverse Playlist Order"
-                        onChange={(reverse) =>
-                          onUpdateDraftSettings((prev) => ({
-                            ...prev,
-                            playlist: { ...prev.playlist, reverse },
-                          }))
-                        }
-                      />
-                    </label>
-                  </HoverHelpText>
-                )}
+                  </label>
+                </HoverHelpText>
               </div>
             </div>
           </div>
 
           {/* Clip Trimming Section */}
           <div
-            aria-disabled={isThumbnailOnly}
+            aria-disabled={isThumbnailOnly || isSubtitlesOnly}
             className={`border-t border-black/[0.06] px-3 py-2.5 transition-opacity sm:px-4 sm:py-3 dark:border-white/[0.07] ${
-              isThumbnailOnly ? 'pointer-events-none select-none opacity-45' : 'opacity-100'
+              isThumbnailOnly || isSubtitlesOnly
+                ? 'pointer-events-none select-none opacity-45'
+                : 'opacity-100'
             }`}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">
@@ -1693,9 +1745,11 @@ export function DownloadHomeView({
                   : hasFetched
                     ? totalDownloadCount === 0
                       ? 'Select at least one video from the playlist to start downloading'
-                      : isThumbnailOnly
-                        ? 'Download thumbnail image(s) only and track progress in Queue'
-                        : 'Start downloading and track progress in Queue'
+                      : isSubtitlesOnly
+                        ? 'Download subtitle or transcript file(s) only and track progress in Queue'
+                        : isThumbnailOnly
+                          ? 'Download thumbnail image(s) only and track progress in Queue'
+                          : 'Start downloading and track progress in Queue'
                     : 'Fetch a link above first to enable downloading'
               }
               className="w-full sm:w-auto"
@@ -1720,11 +1774,19 @@ export function DownloadHomeView({
                   <>
                     <Download className="h-3.5 w-3.5" />
                     <span>
-                      {isThumbnailOnly
-                        ? totalDownloadCount > 1
-                          ? `Download Thumbnails (${totalDownloadCount})`
-                          : 'Download Thumbnail'
-                        : `Complete Download${totalDownloadCount > 1 ? ` (${totalDownloadCount})` : ''}`}
+                      {isSubtitlesOnly
+                        ? draftSettings.subtitles.format === 'txt'
+                          ? totalDownloadCount > 1
+                            ? `Download Transcripts (${totalDownloadCount})`
+                            : 'Download Transcript'
+                          : totalDownloadCount > 1
+                            ? `Download Subtitles (${totalDownloadCount})`
+                            : 'Download Subtitles'
+                        : isThumbnailOnly
+                          ? totalDownloadCount > 1
+                            ? `Download Thumbnails (${totalDownloadCount})`
+                            : 'Download Thumbnail'
+                          : `Complete Download${totalDownloadCount > 1 ? ` (${totalDownloadCount})` : ''}`}
                     </span>
                   </>
                 )}

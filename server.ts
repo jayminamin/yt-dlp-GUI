@@ -34,6 +34,7 @@ import {
   isSpotdlEnabled,
   setActiveDownloadDir,
   setAutoCheckUpdates,
+  setAutoRetryAttempts,
   setSpotdlEnabled,
   setSpotifyCredentials,
   startEngineLifecycle,
@@ -102,7 +103,9 @@ function normalizeSettings(raw: unknown): DownloadSettings {
     'wav',
   ]);
   const validAudioQualities = new Set(['best', '256k', '192k', '128k']);
-  const validSubFormats = new Set(['srt', 'vtt', 'ass']);
+  const validSubFormats = new Set(['srt', 'vtt', 'ass', 'txt']);
+  const validSubfolderModes = new Set(['none', 'playlist', 'creator', 'source', 'date']);
+  const validDuplicateModes = new Set(['rename', 'overwrite', 'skip']);
   const validSbModes = new Set(['off', 'remove', 'mark']);
   const validSbCategories = new Set(ALL_SPONSORBLOCK_CATEGORIES.map((c) => c.id));
   const validPlaylistModes = new Set(['single', 'all', 'range']);
@@ -221,6 +224,13 @@ function normalizeSettings(raw: unknown): DownloadSettings {
       input.thumbnailFormat === 'original'
         ? input.thumbnailFormat
         : 'jpg',
+    subtitlesOnly: Boolean(input.subtitlesOnly),
+    subfolderMode: validSubfolderModes.has(input.subfolderMode as string)
+      ? (input.subfolderMode as DownloadSettings['subfolderMode'])
+      : 'none',
+    duplicateMode: validDuplicateModes.has(input.duplicateMode as string)
+      ? (input.duplicateMode as DownloadSettings['duplicateMode'])
+      : 'rename',
     writeDescriptionFile: Boolean(input.writeDescriptionFile),
     embedChapters:
       input.embedChapters === undefined ? true : Boolean(input.embedChapters),
@@ -723,12 +733,34 @@ export async function createAppServer(): Promise<express.Express> {
   });
 
   app.post('/api/engine/preferences', async (req, res) => {
-    if (typeof req.body?.autoCheckUpdates !== 'boolean') {
+    const hasAutoCheck = req.body?.autoCheckUpdates !== undefined;
+    const hasAutoRetry = req.body?.autoRetryAttempts !== undefined;
+    if (!hasAutoCheck && !hasAutoRetry) {
+      res.status(400).json({ error: 'No valid preference field provided.' });
+      return;
+    }
+    if (hasAutoCheck && typeof req.body.autoCheckUpdates !== 'boolean') {
       res.status(400).json({ error: 'Invalid autoCheckUpdates preference value.' });
       return;
     }
+    if (
+      hasAutoRetry &&
+      (typeof req.body.autoRetryAttempts !== 'number' ||
+        !Number.isFinite(req.body.autoRetryAttempts) ||
+        req.body.autoRetryAttempts < 0 ||
+        req.body.autoRetryAttempts > 3)
+    ) {
+      res.status(400).json({ error: 'Invalid autoRetryAttempts value (expected 0–3).' });
+      return;
+    }
     try {
-      const status = await setAutoCheckUpdates(req.body.autoCheckUpdates);
+      let status = null;
+      if (hasAutoCheck) {
+        status = await setAutoCheckUpdates(req.body.autoCheckUpdates);
+      }
+      if (hasAutoRetry) {
+        status = await setAutoRetryAttempts(Math.round(req.body.autoRetryAttempts));
+      }
       res.json(status);
     } catch (error) {
       res.status(500).json({
