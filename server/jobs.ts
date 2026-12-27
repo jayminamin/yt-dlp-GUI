@@ -22,9 +22,10 @@ import {
   summarizeQuality,
 } from './engine.ts';
 import { checkInternetConnectivity, isLikelyNetworkErrorText } from './connectivity.ts';
-import { resolveConfinedPath } from './security.ts';
+import { resolveConfinedPath, validateExternalMediaUrl } from './security.ts';
 import {
   buildSpotdlArgs,
+  inspectSpotifyFast,
   isSpotifyUrl,
   parseSpotdlOutputLine,
   summarizeSpotdlQuality,
@@ -79,6 +80,15 @@ const SIDECAR_ONLY_EXTS = new Set([
   '.png',
   '.webp',
   '.json',
+]);
+
+const IMAGE_EXTS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.avif',
+  '.gif',
 ]);
 
 const MEDIA_EXTS = new Set([
@@ -606,7 +616,10 @@ function isValidField(val: string | undefined): val is string {
   );
 }
 
-function collectFilesRecursively(baseDir: string): Array<{ rel: string; abs: string; size: number }> {
+function collectFilesRecursively(
+  baseDir: string,
+  includeImages = false,
+): Array<{ rel: string; abs: string; size: number }> {
   const results: Array<{ rel: string; abs: string; size: number }> = [];
   if (!fs.existsSync(baseDir)) return results;
 
@@ -623,7 +636,10 @@ function collectFilesRecursively(baseDir: string): Array<{ rel: string; abs: str
         walk(full);
       } else if (entry.isFile()) {
         const ext = path.extname(entry.name).toLowerCase();
-        if (TEMP_EXTS.has(ext) || SIDECAR_ONLY_EXTS.has(ext)) continue;
+        if (TEMP_EXTS.has(ext)) continue;
+        if (SIDECAR_ONLY_EXTS.has(ext) && !(includeImages && IMAGE_EXTS.has(ext))) {
+          continue;
+        }
         try {
           const st = fs.statSync(full);
           if (st.size > 0) {
@@ -640,11 +656,13 @@ function collectFilesRecursively(baseDir: string): Array<{ rel: string; abs: str
   walk(baseDir);
 
   // If primary media files exist, keep media + subtitle/lyric files only when useful;
-  // sort media files first alphabetically for a clean, predictable list.
+  // sort primary files first alphabetically for a clean, predictable list.
   return results.sort((a, b) => {
-    const aIsMedia = MEDIA_EXTS.has(path.extname(a.rel).toLowerCase()) ? 0 : 1;
-    const bIsMedia = MEDIA_EXTS.has(path.extname(b.rel).toLowerCase()) ? 0 : 1;
-    if (aIsMedia !== bIsMedia) return aIsMedia - bIsMedia;
+    const aExt = path.extname(a.rel).toLowerCase();
+    const bExt = path.extname(b.rel).toLowerCase();
+    const aIsPrimary = includeImages ? IMAGE_EXTS.has(aExt) : MEDIA_EXTS.has(aExt);
+    const bIsPrimary = includeImages ? IMAGE_EXTS.has(bExt) : MEDIA_EXTS.has(bExt);
+    if (aIsPrimary !== bIsPrimary) return aIsPrimary ? -1 : 1;
     return a.rel.localeCompare(b.rel);
   });
 }
@@ -687,15 +705,18 @@ function resolveUniqueSubdir(parentDir: string, desiredName: string): string {
 }
 
 function finalizeJobOutputs(entry: InternalJob): number {
-  const stagedFiles = collectFilesRecursively(entry.stagingDir);
+  const isThumbnailOnly = Boolean(entry.data.settings.thumbnailOnly);
+  const keepImages = isThumbnailOnly || Boolean(entry.data.settings.writeThumbnailFile);
+  const stagedFiles = collectFilesRecursively(entry.stagingDir, keepImages);
   if (stagedFiles.length === 0) {
     safeRemoveDir(entry.stagingDir);
     return 0;
   }
 
-  const primaryMediaCount = stagedFiles.filter((f) =>
-    MEDIA_EXTS.has(path.extname(f.rel).toLowerCase()),
-  ).length;
+  const primaryMediaCount = stagedFiles.filter((f) => {
+    const ext = path.extname(f.rel).toLowerCase();
+    return isThumbnailOnly ? IMAGE_EXTS.has(ext) : MEDIA_EXTS.has(ext);
+  }).length;
   const isMultiFile = stagedFiles.length > 1 && primaryMediaCount > 1;
   const isDesktop = process.env.MEDIAFORGE_DESKTOP === '1';
 
@@ -792,6 +813,11 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       processQueue();
       return;
     }
+  }
+
+  if (engine === 'spotdl' && jobEntry.data.settings.thumbnailOnly) {
+    await runThumbnailOnlySpotifyJob(jobEntry);
+    return;
   }
 
   if (engine === 'spotdl' && !isSpotdlEnabled()) {
@@ -1077,6 +1103,7 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       trimmed.includes('[Merger]') ||
       trimmed.includes('[ExtractAudio]') ||
       trimmed.includes('[EmbedThumbnail]') ||
+      trimmed.includes('[ThumbnailsConvertor]') ||
       trimmed.includes('[VideoRemuxer]') ||
       trimmed.includes('[Metadata]') ||
       trimmed.includes('[Fixup') ||
@@ -1166,7 +1193,9 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
               ? parsed
               : engine === 'spotdl'
                 ? 'No matching audio file was saved for this Spotify link. Try another Audio Source in Presets.'
-                : 'No media file was saved for this link.';
+                : jobEntry.data.settings.thumbnailOnly
+                  ? 'No thumbnail image was available for this link.'
+                  : 'No media file was saved for this link.';
         } else {
           jobEntry.data.status = 'completed';
           jobEntry.data.progress = 100;
@@ -1199,6 +1228,192 @@ async function runJob(jobEntry: InternalJob): Promise<void> {
       void processQueue();
     })();
   });
+}
+
+async function runThumbnailOnlySpotifyJob(jobEntry: InternalJob): Promise<void> {
+  const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+  jobEntry.data.status = 'downloading';
+  jobEntry.data.progress = 15;
+  jobEntry.data.speed = '';
+  jobEntry.data.eta = '';
+  broadcastJobs();
+
+  const isCanceled = () =>
+    isShuttingDown || jobs.get(jobEntry.data.id)?.data.status === 'canceled';
+
+  const failJob = (message: string) => {
+    safeRemoveDir(jobEntry.stagingDir);
+    if (isCanceled()) return;
+    jobEntry.data.status = 'failed';
+    jobEntry.data.speed = '';
+    jobEntry.data.speedBytesPerSec = 0;
+    jobEntry.data.eta = '';
+    jobEntry.data.errorMessage = message;
+    saveJobsToDisk();
+    broadcastJobs();
+    void processQueue();
+  };
+
+  try {
+    let imageUrl = jobEntry.data.thumbnail?.trim() || '';
+    if (!imageUrl) {
+      const fast = await inspectSpotifyFast(jobEntry.data.url);
+      if (isCanceled()) {
+        safeRemoveDir(jobEntry.stagingDir);
+        return;
+      }
+      imageUrl = fast.preview?.thumbnail?.trim() || '';
+      if (imageUrl && !jobEntry.data.thumbnail) {
+        jobEntry.data.thumbnail = imageUrl;
+      }
+    }
+
+    if (!imageUrl) {
+      failJob('No cover art thumbnail was found for this Spotify link.');
+      return;
+    }
+
+    const validated = validateExternalMediaUrl(imageUrl);
+    if (!validated.valid) {
+      failJob('Cover art URL could not be verified safely.');
+      return;
+    }
+
+    const response = await fetch(validated.url, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (isCanceled()) {
+      safeRemoveDir(jobEntry.stagingDir);
+      return;
+    }
+
+    if (!response.ok) {
+      failJob(`Unable to download cover art (HTTP ${response.status}).`);
+      return;
+    }
+
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      failJob('Spotify returned an unexpected file instead of a cover art image.');
+      return;
+    }
+
+    const contentLength = Number.parseInt(response.headers.get('content-length') || '0', 10);
+    if (Number.isFinite(contentLength) && contentLength > MAX_IMAGE_BYTES) {
+      failJob('Cover art image exceeds the 25 MB size limit.');
+      return;
+    }
+
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_IMAGE_BYTES) {
+      failJob('Downloaded cover art image was empty or too large.');
+      return;
+    }
+
+    if (isCanceled()) {
+      safeRemoveDir(jobEntry.stagingDir);
+      return;
+    }
+
+    const extFromMime = contentType.includes('png')
+      ? 'png'
+      : contentType.includes('webp')
+        ? 'webp'
+        : contentType.includes('avif')
+          ? 'avif'
+          : contentType.includes('gif')
+            ? 'gif'
+            : 'jpg';
+
+    let baseStem = sanitizeFolderSegment(jobEntry.data.title || 'cover-art', 'cover-art');
+    if (jobEntry.data.settings.restrictFilenames) {
+      baseStem = baseStem.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'cover-art';
+    }
+
+    safeRemoveDir(jobEntry.stagingDir);
+    fs.mkdirSync(jobEntry.stagingDir, { recursive: true });
+    const rawPath = path.join(jobEntry.stagingDir, `${baseStem}.${extFromMime}`);
+    fs.writeFileSync(rawPath, buf);
+
+    const desiredFmt = jobEntry.data.settings.thumbnailFormat ?? 'jpg';
+    if (desiredFmt !== 'original' && desiredFmt !== extFromMime) {
+      const ffmpegBin = await findFfmpegFallbackSafe();
+      if (isCanceled()) {
+        safeRemoveDir(jobEntry.stagingDir);
+        return;
+      }
+      if (ffmpegBin) {
+        jobEntry.data.status = 'merging';
+        jobEntry.data.progress = 80;
+        broadcastJobs();
+        const convertedPath = path.join(jobEntry.stagingDir, `${baseStem}.${desiredFmt}`);
+        await new Promise<void>((resolve) => {
+          const proc = spawn(
+            ffmpegBin,
+            ['-y', '-loglevel', 'error', '-i', rawPath, convertedPath],
+            {
+              shell: false,
+              windowsHide: true,
+              detached: process.platform !== 'win32',
+            },
+          );
+          jobEntry.process = proc;
+          proc.on('error', () => {
+            jobEntry.process = null;
+            resolve();
+          });
+          proc.on('close', (code) => {
+            jobEntry.process = null;
+            if (code === 0 && fs.existsSync(convertedPath) && fs.statSync(convertedPath).size > 0) {
+              try {
+                fs.unlinkSync(rawPath);
+              } catch {
+                // ignore
+              }
+            } else if (fs.existsSync(convertedPath)) {
+              try {
+                fs.unlinkSync(convertedPath);
+              } catch {
+                // ignore
+              }
+            }
+            resolve();
+          });
+        });
+      }
+    }
+
+    if (isCanceled()) {
+      safeRemoveDir(jobEntry.stagingDir);
+      return;
+    }
+
+    const savedCount = finalizeJobOutputs(jobEntry);
+    if (savedCount === 0) {
+      failJob('No cover art image was saved for this Spotify link.');
+      return;
+    }
+
+    jobEntry.data.status = 'completed';
+    jobEntry.data.progress = 100;
+    jobEntry.data.speed = '';
+    jobEntry.data.speedBytesPerSec = 0;
+    jobEntry.data.eta = '';
+    jobEntry.data.completedAt = Date.now();
+    saveJobsToDisk();
+    broadcastJobs();
+    void processQueue();
+  } catch (err) {
+    const msg =
+      err instanceof Error && err.name === 'TimeoutError'
+        ? 'Timed out while downloading cover art from Spotify.'
+        : err instanceof Error
+          ? err.message
+          : 'Unable to download Spotify cover art.';
+    failJob(msg);
+  }
 }
 
 async function findFfmpegFallbackSafe(): Promise<string | null> {

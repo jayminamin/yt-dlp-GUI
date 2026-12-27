@@ -1032,6 +1032,12 @@ export function parseSpotdlOutputLine(line: string): SpotdlProgressEvent | null 
 }
 
 export function summarizeSpotdlQuality(settings: DownloadSettings): string {
+  if (settings.thumbnailOnly) {
+    const thumbFmt = settings.thumbnailFormat ?? 'jpg';
+    return thumbFmt === 'original'
+      ? 'Spotify · Cover Art'
+      : `Spotify · Cover Art · ${thumbFmt.toUpperCase()}`;
+  }
   const sp = { ...DEFAULT_SPOTDL_SETTINGS, ...(settings.spotdl ?? {}) };
   const format = resolveSpotdlAudioFormat(settings);
   const parts: string[] = [

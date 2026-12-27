@@ -15,6 +15,7 @@ export type VideoContainer = 'mp4' | 'mkv' | 'webm';
 export type AudioContainer = 'mp3' | 'm4a' | 'flac' | 'opus' | 'wav';
 export type OutputContainer = VideoContainer | AudioContainer;
 export type AudioQualityLevel = 'best' | '256k' | '192k' | '128k';
+export type ThumbnailFormat = 'jpg' | 'png' | 'webp' | 'original';
 
 export type SubtitleFormat = 'srt' | 'vtt' | 'ass';
 export type SponsorBlockMode = 'off' | 'remove' | 'mark';
@@ -119,6 +120,8 @@ export interface DownloadSettings {
   embedMetadata: boolean;
   embedThumbnail: boolean;
   writeThumbnailFile: boolean;
+  thumbnailOnly?: boolean;
+  thumbnailFormat?: ThumbnailFormat;
   writeDescriptionFile: boolean;
   embedChapters: boolean;
   splitChapters: boolean;
@@ -339,6 +342,8 @@ export const DEFAULT_SETTINGS: DownloadSettings = {
   embedMetadata: true,
   embedThumbnail: false,
   writeThumbnailFile: false,
+  thumbnailOnly: false,
+  thumbnailFormat: 'jpg',
   writeDescriptionFile: false,
   embedChapters: false,
   splitChapters: false,
@@ -361,6 +366,8 @@ export const DEFAULT_SPOTDL_SETTINGS: SpotdlSettings = {
 export function cloneSettings(s: DownloadSettings): DownloadSettings {
   return {
     ...s,
+    thumbnailOnly: Boolean(s.thumbnailOnly),
+    thumbnailFormat: s.thumbnailFormat ?? 'jpg',
     subtitles: { ...s.subtitles },
     sponsorBlock: {
       mode: s.sponsorBlock.mode,

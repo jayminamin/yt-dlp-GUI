@@ -43,6 +43,7 @@ import {
   type SpotdlAudioProvider,
   type SpotdlLyricsProvider,
   type SubtitleFormat,
+  type ThumbnailFormat,
   type VideoCodecPref,
 } from '../../shared/types';
 import {
@@ -99,8 +100,16 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
     settings.quality === 'audio_m4a' ||
     isAudioContainerType(settings.container);
 
-  const videoEnabled = !isAudioOnly;
-  const audioEnabled = isAudioOnly || settings.includeAudio !== false;
+  const thumbnailOnly = Boolean(settings.thumbnailOnly);
+  const thumbnailFormat: ThumbnailFormat = settings.thumbnailFormat ?? 'jpg';
+  const videoEnabled = !thumbnailOnly && !isAudioOnly;
+  const audioEnabled = !thumbnailOnly && (isAudioOnly || settings.includeAudio !== false);
+  const canEmbedThumbnail =
+    !thumbnailOnly && settings.container !== 'webm' && settings.container !== 'wav';
+  const embedThumbnailChecked = !thumbnailOnly && Boolean(settings.embedThumbnail);
+  const saveSeparateImageChecked = thumbnailOnly || Boolean(settings.writeThumbnailFile);
+  const includeThumbnail =
+    thumbnailOnly || Boolean(settings.embedThumbnail) || Boolean(settings.writeThumbnailFile);
 
   const videoQualityValue =
     settings.quality === 'custom' || settings.quality.startsWith('audio_')
@@ -118,17 +127,30 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
 
   const handleToggleVideo = (nextVideo: boolean) => {
     if (!nextVideo) {
-      onUpdateSettings((prev) => ({
-        ...prev,
-        quality: 'audio_mp3',
-        container: isAudioContainerType(prev.container) ? prev.container : 'mp3',
-        includeAudio: true,
-        selectedVideoFormatId: '',
-        selectedAudioFormatId: '',
-      }));
+      if (!audioEnabled) {
+        onUpdateSettings((prev) => ({
+          ...prev,
+          thumbnailOnly: true,
+          writeThumbnailFile: true,
+          includeAudio: false,
+          selectedVideoFormatId: '',
+          selectedAudioFormatId: '',
+        }));
+      } else {
+        onUpdateSettings((prev) => ({
+          ...prev,
+          thumbnailOnly: false,
+          quality: 'audio_mp3',
+          container: isAudioContainerType(prev.container) ? prev.container : 'mp3',
+          includeAudio: true,
+          selectedVideoFormatId: '',
+          selectedAudioFormatId: '',
+        }));
+      }
     } else {
       onUpdateSettings((prev) => ({
         ...prev,
+        thumbnailOnly: false,
         quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
         container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
         selectedVideoFormatId: '',
@@ -142,8 +164,8 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
       if (!videoEnabled) {
         onUpdateSettings((prev) => ({
           ...prev,
-          quality: 'best',
-          container: 'mp4',
+          thumbnailOnly: true,
+          writeThumbnailFile: true,
           includeAudio: false,
           selectedVideoFormatId: '',
           selectedAudioFormatId: '',
@@ -151,14 +173,69 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
       } else {
         onUpdateSettings((prev) => ({
           ...prev,
+          thumbnailOnly: false,
           includeAudio: false,
           selectedAudioFormatId: '',
         }));
       }
     } else {
+      if (thumbnailOnly) {
+        onUpdateSettings((prev) => ({
+          ...prev,
+          thumbnailOnly: false,
+          quality: 'audio_mp3',
+          container: isAudioContainerType(prev.container) ? prev.container : 'mp3',
+          includeAudio: true,
+          selectedVideoFormatId: '',
+          selectedAudioFormatId: '',
+        }));
+      } else {
+        onUpdateSettings((prev) => ({
+          ...prev,
+          thumbnailOnly: false,
+          includeAudio: true,
+        }));
+      }
+    }
+  };
+
+  const handleToggleIncludeThumbnail = (nextInclude: boolean) => {
+    if (nextInclude) {
+      onUpdateSettings((prev) => {
+        const supportsEmbed = prev.container !== 'webm' && prev.container !== 'wav';
+        if (prev.thumbnailOnly) {
+          return {
+            ...prev,
+            thumbnailOnly: true,
+            writeThumbnailFile: true,
+            thumbnailFormat: prev.thumbnailFormat ?? 'jpg',
+          };
+        }
+        return {
+          ...prev,
+          embedThumbnail: supportsEmbed ? true : prev.embedThumbnail,
+          writeThumbnailFile: supportsEmbed ? prev.writeThumbnailFile : true,
+          thumbnailFormat: prev.thumbnailFormat ?? 'jpg',
+        };
+      });
+    } else if (thumbnailOnly) {
       onUpdateSettings((prev) => ({
         ...prev,
+        thumbnailOnly: false,
+        embedThumbnail: false,
+        writeThumbnailFile: false,
+        quality: prev.quality.startsWith('audio_') ? 'best' : prev.quality,
+        container: isAudioContainerType(prev.container) ? 'mp4' : prev.container,
         includeAudio: true,
+        selectedVideoFormatId: '',
+        selectedAudioFormatId: '',
+      }));
+    } else {
+      onUpdateSettings((prev) => ({
+        ...prev,
+        thumbnailOnly: false,
+        embedThumbnail: false,
+        writeThumbnailFile: false,
       }));
     }
   };
@@ -267,11 +344,13 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
         icon={Music}
         iconColor="#FF9500"
         footer={
-          videoEnabled
-            ? audioEnabled
-              ? 'Turn off Include Video above to save standalone MP3, M4A, or FLAC audio files.'
-              : 'Audio is muted; video downloads will save without sound.'
-            : undefined
+          thumbnailOnly
+            ? 'Video and Audio are off. Turn on Include Video or Include Audio above to download media.'
+            : videoEnabled
+              ? audioEnabled
+                ? 'Turn off Include Video above to save standalone MP3, M4A, or FLAC audio files.'
+                : 'Audio is muted; video downloads will save without sound.'
+              : 'Turn off Include Audio to download thumbnails only.'
         }
       >
         <SettingRow
@@ -361,6 +440,107 @@ export function QualityCodecsView({ settings, onUpdateSettings }: SettingsSectio
                 { value: '256k', label: 'High (256 kbps)' },
                 { value: '192k', label: 'Standard (192 kbps)' },
                 { value: '128k', label: 'Compact (128 kbps)' },
+              ]}
+              className={selectWidthClass}
+            />
+          }
+        />
+      </GroupedCard>
+
+      <GroupedCard
+        title="Thumbnail"
+        icon={Image}
+        iconColor="#0EA5E9"
+        footer={
+          thumbnailOnly
+            ? 'Video and Audio are off — only the thumbnail or cover art image will be saved (works for videos, playlists, and Spotify links).'
+            : includeThumbnail
+              ? 'Embeds artwork inside the file and/or saves a separate image alongside your download.'
+              : 'Turn off both Video and Audio above to save thumbnails without downloading media.'
+        }
+      >
+        <SettingRow
+          title="Include Thumbnail"
+          description={
+            thumbnailOnly
+              ? 'Saving cover art image only while Video and Audio are turned off'
+              : 'Embed artwork inside media files or save it as a separate image'
+          }
+          control={
+            <AppleSwitch
+              checked={includeThumbnail}
+              label="Include Thumbnail"
+              onChange={handleToggleIncludeThumbnail}
+            />
+          }
+        />
+
+        <SettingRow
+          title="Embed Cover Art"
+          description={
+            thumbnailOnly
+              ? 'Unavailable while Video and Audio are off (no media file to embed into)'
+              : !canEmbedThumbnail
+                ? `${settings.container.toUpperCase()} does not support embedded cover art`
+                : 'Embeds artwork inside MP4, MKV, MP3, M4A, and FLAC files'
+          }
+          control={
+            <AppleSwitch
+              disabled={!includeThumbnail || !canEmbedThumbnail}
+              checked={embedThumbnailChecked}
+              label="Embed Cover Art"
+              onChange={(embedThumbnail) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  embedThumbnail,
+                }))
+              }
+            />
+          }
+        />
+
+        <SettingRow
+          title="Save Separate Image"
+          description={
+            thumbnailOnly
+              ? 'Required when Video and Audio are turned off'
+              : 'Saves the thumbnail image file alongside your downloaded media'
+          }
+          control={
+            <AppleSwitch
+              disabled={!includeThumbnail || thumbnailOnly}
+              checked={saveSeparateImageChecked}
+              label="Save Separate Image"
+              onChange={(writeThumbnailFile) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  writeThumbnailFile,
+                }))
+              }
+            />
+          }
+        />
+
+        <SettingRow
+          title="Thumbnail Format"
+          description="Image file format used when saving a separate thumbnail image"
+          control={
+            <AppleSelect
+              id="mf-preset-thumbnail-format"
+              ariaLabel="Thumbnail Format"
+              disabled={!saveSeparateImageChecked}
+              value={thumbnailFormat}
+              onChange={(val) =>
+                onUpdateSettings((prev) => ({
+                  ...prev,
+                  thumbnailFormat: val as ThumbnailFormat,
+                }))
+              }
+              options={[
+                { value: 'jpg', label: 'JPG' },
+                { value: 'png', label: 'PNG' },
+                { value: 'webp', label: 'WebP' },
+                { value: 'original', label: 'Original' },
               ]}
               className={selectWidthClass}
             />
@@ -732,7 +912,7 @@ export function FileNamingMetadataView({
         />
       </GroupedCard>
 
-      <GroupedCard title="Metadata & Extras" icon={Image} iconColor="#FF9500">
+      <GroupedCard title="Metadata & Extras" icon={FileText} iconColor="#FF9500">
         <SettingRow
           title="Embed Metadata Tags"
           description="Writes title, artist, upload date, and description into the media tags"
@@ -742,34 +922,6 @@ export function FileNamingMetadataView({
               label="Embed Metadata Tags"
               onChange={(embedMetadata) =>
                 onUpdateSettings((prev) => ({ ...prev, embedMetadata }))
-              }
-            />
-          }
-        />
-
-        <SettingRow
-          title="Embed Cover Art Thumbnail"
-          description="Embeds video artwork inside MP4, MKV, MP3, M4A, and FLAC files"
-          control={
-            <AppleSwitch
-              checked={settings.embedThumbnail}
-              label="Embed Cover Art Thumbnail"
-              onChange={(embedThumbnail) =>
-                onUpdateSettings((prev) => ({ ...prev, embedThumbnail }))
-              }
-            />
-          }
-        />
-
-        <SettingRow
-          title="Save Separate Thumbnail Image"
-          description="Saves the cover artwork image alongside the downloaded media file"
-          control={
-            <AppleSwitch
-              checked={settings.writeThumbnailFile}
-              label="Save Separate Thumbnail Image"
-              onChange={(writeThumbnailFile) =>
-                onUpdateSettings((prev) => ({ ...prev, writeThumbnailFile }))
               }
             />
           }

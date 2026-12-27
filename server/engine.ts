@@ -1051,7 +1051,7 @@ export function buildYtdlpArgs(
   let outputTemplate = '%(title).120B.%(ext)s';
   if (settings.filenameStyle === 'creator_title') {
     outputTemplate = '%(uploader).50B - %(title).100B.%(ext)s';
-  } else if (settings.filenameStyle === 'title_quality') {
+  } else if (settings.filenameStyle === 'title_quality' && !settings.thumbnailOnly) {
     outputTemplate = '%(title).100B [%(height)sp].%(ext)s';
   } else if (settings.filenameStyle === 'playlist_title') {
     outputTemplate = '%(playlist_index)02d - %(title).100B.%(ext)s';
@@ -1062,6 +1062,35 @@ export function buildYtdlpArgs(
 
   if (settings.restrictFilenames) {
     args.push('--restrict-filenames');
+  }
+
+  // Thumbnail-only mode: skip video/audio streams and fetch artwork only
+  if (settings.thumbnailOnly) {
+    args.push(
+      '--skip-download',
+      '--write-thumbnail',
+      '--no-write-info-json',
+      '--ignore-no-formats-error',
+    );
+    const thumbFmt = settings.thumbnailFormat ?? 'jpg';
+    if (thumbFmt !== 'original' && ffmpegBin) {
+      args.push('--convert-thumbnails', thumbFmt);
+    }
+    if (settings.writeDescriptionFile) {
+      args.push('--write-description');
+    }
+    if (settings.network.rateLimit) {
+      args.push('--limit-rate', settings.network.rateLimit);
+    }
+    if (settings.network.cookiesBrowser !== 'none') {
+      args.push('--cookies-from-browser', settings.network.cookiesBrowser);
+    }
+    const safeProxy = sanitizeProxyUrl(settings.network.proxyUrl);
+    if (safeProxy) {
+      args.push('--proxy', safeProxy);
+    }
+    args.push('--', url);
+    return args;
   }
 
   // Format & Codec selection
@@ -1206,6 +1235,10 @@ export function buildYtdlpArgs(
   }
   if (settings.writeThumbnailFile) {
     args.push('--write-thumbnail');
+    const thumbFmt = settings.thumbnailFormat ?? 'jpg';
+    if (thumbFmt !== 'original' && ffmpegBin) {
+      args.push('--convert-thumbnails', thumbFmt);
+    }
   }
   if (settings.writeDescriptionFile) {
     args.push('--write-description');
@@ -1240,6 +1273,12 @@ export function buildYtdlpArgs(
 }
 
 export function summarizeQuality(settings: DownloadSettings): string {
+  if (settings.thumbnailOnly) {
+    const thumbFmt = settings.thumbnailFormat ?? 'jpg';
+    return thumbFmt === 'original'
+      ? 'Thumbnail · Original'
+      : `Thumbnail · ${thumbFmt.toUpperCase()}`;
+  }
   const parts: string[] = [];
   const audioOnly =
     settings.quality.startsWith('audio_') ||

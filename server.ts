@@ -213,6 +213,14 @@ function normalizeSettings(raw: unknown): DownloadSettings {
     embedThumbnail:
       input.embedThumbnail === undefined ? true : Boolean(input.embedThumbnail),
     writeThumbnailFile: Boolean(input.writeThumbnailFile),
+    thumbnailOnly: Boolean(input.thumbnailOnly),
+    thumbnailFormat:
+      input.thumbnailFormat === 'jpg' ||
+      input.thumbnailFormat === 'png' ||
+      input.thumbnailFormat === 'webp' ||
+      input.thumbnailFormat === 'original'
+        ? input.thumbnailFormat
+        : 'jpg',
     writeDescriptionFile: Boolean(input.writeDescriptionFile),
     embedChapters:
       input.embedChapters === undefined ? true : Boolean(input.embedChapters),
