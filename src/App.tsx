@@ -2281,8 +2281,6 @@ export default function App() {
               }}
               onRemoveJob={(id) => void removeDownloadJob(id)}
               onClearFinished={() => void clearFinishedDownloadJobs()}
-              onStopAll={() => void handleForceStopAll()}
-              stoppingAll={stoppingAll}
               onGoToDownload={() => setActiveSection('download')}
             />
           )}

@@ -14,7 +14,6 @@ import {
   RotateCcw,
   Scissors,
   Search,
-  Square,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -630,31 +629,39 @@ export function DownloadHomeView({
                 side="bottom"
                 align="right"
                 description={
-                  isOffline
-                    ? "You're offline. Reconnect to fetch media details."
-                    : hasFetched
-                      ? 'Re-fetch media metadata and thumbnail'
-                      : 'Inspect link details and unlock download options'
+                  inspecting
+                    ? 'Cancel the current link fetch'
+                    : isOffline
+                      ? "You're offline. Reconnect to fetch media details."
+                      : hasFetched
+                        ? 'Re-fetch media metadata and thumbnail'
+                        : 'Inspect link details and unlock download options'
                 }
                 className="w-full sm:w-auto"
               >
                 <button
                   type="button"
-                  disabled={isOffline || !hasFetchableInput || inspecting}
-                  onClick={onInspect}
-                  className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:h-[42px] sm:w-auto sm:shrink-0 sm:rounded-xl sm:px-4 sm:text-xs ${
-                    hasFetched
-                      ? 'border border-black/[0.11] bg-[#F2F3F6] text-[#1D1D1F] hover:bg-[#E5E7EB] dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]'
-                      : 'bg-[#007AFF] text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF]'
+                  disabled={
+                    inspecting
+                      ? !onCancelInspect
+                      : isOffline || !hasFetchableInput
+                  }
+                  onClick={inspecting ? onCancelInspect : onInspect}
+                  className={`inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border px-3 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap sm:h-[42px] sm:w-[120px] sm:shrink-0 sm:rounded-xl sm:px-3.5 sm:text-xs ${
+                    inspecting
+                      ? 'border-[#FF3B30]/30 bg-[#FF3B30]/[0.1] text-[#D70015] hover:bg-[#FF3B30]/[0.18] dark:border-[#FF453A]/35 dark:bg-[#FF453A]/15 dark:text-[#FF6961] dark:hover:bg-[#FF453A]/25'
+                      : hasFetched
+                        ? 'border-black/[0.11] bg-[#F2F3F6] text-[#1D1D1F] hover:bg-[#E5E7EB] dark:border-white/[0.11] dark:bg-[#2A2A2F] dark:text-[#F5F5F7] dark:hover:bg-[#34343B]'
+                        : 'border-transparent bg-[#007AFF] text-white hover:bg-[#0066D6] dark:bg-[#0A84FF] dark:hover:bg-[#1E8FFF]'
                   }`}
                 >
                   {inspecting ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <X className="h-3.5 w-3.5" />
                       <span>
-                        {inspectProgress
-                          ? `Fetching (${inspectProgress.done}/${inspectProgress.total})...`
-                          : 'Fetching...'}
+                        {inspectProgress && inspectProgress.total > 1
+                          ? `Cancel (${inspectProgress.done}/${inspectProgress.total})`
+                          : 'Cancel'}
                       </span>
                     </>
                   ) : hasFetched ? (
@@ -670,23 +677,6 @@ export function DownloadHomeView({
                   )}
                 </button>
               </HoverHelpText>
-              {inspecting && onCancelInspect && (
-                <HoverHelpText
-                  side="bottom"
-                  align="right"
-                  description="Cancel and force-stop the current link fetch"
-                  className="w-full sm:w-auto"
-                >
-                  <button
-                    type="button"
-                    onClick={onCancelInspect}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#FF3B30]/30 bg-[#FF3B30]/[0.1] px-3 text-[11px] font-semibold text-[#D70015] transition-colors hover:bg-[#FF3B30]/[0.18] whitespace-nowrap sm:h-[42px] sm:w-auto sm:shrink-0 sm:rounded-xl sm:px-3.5 sm:text-xs dark:border-[#FF453A]/35 dark:bg-[#FF453A]/15 dark:text-[#FF6961] dark:hover:bg-[#FF453A]/25"
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    <span>Stop</span>
-                  </button>
-                </HoverHelpText>
-              )}
             </div>
           </div>
 

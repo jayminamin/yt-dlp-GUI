@@ -11,7 +11,6 @@ import {
   Film,
   FolderOpen,
   Music,
-  OctagonX,
   RotateCcw,
   Search,
   Trash2,
@@ -32,8 +31,6 @@ interface AppleQueueViewProps {
   onRetryFailed?: () => void;
   onRemoveJob: (id: string) => void;
   onClearFinished: () => void;
-  onStopAll?: () => void;
-  stoppingAll?: boolean;
   onGoToDownload: () => void;
 }
 
@@ -64,8 +61,6 @@ export function AppleQueueView({
   onRetryFailed,
   onRemoveJob,
   onClearFinished,
-  onStopAll,
-  stoppingAll = false,
   onGoToDownload,
 }: AppleQueueViewProps) {
   const [filter, setFilter] = useState<QueueFilter>('all');
@@ -272,26 +267,8 @@ export function AppleQueueView({
             />
           </div>
 
-          {((stats.activeCount > 0 && onStopAll) ||
-            (stats.failedCount > 0 && onRetryFailed) ||
-            hasFinished) && (
+          {((stats.failedCount > 0 && onRetryFailed) || hasFinished) && (
             <div className="flex items-center gap-1.5 shrink-0 ml-auto sm:gap-2">
-              {stats.activeCount > 0 && onStopAll && (
-                <HoverHelpText
-                  align="right"
-                  description="Immediately force-stop all active downloads, queued items, and fetches"
-                >
-                  <button
-                    type="button"
-                    disabled={stoppingAll}
-                    onClick={onStopAll}
-                    className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#FF3B30]/30 bg-[#FF3B30]/[0.1] px-2 text-[11px] font-semibold text-[#D70015] transition-colors hover:bg-[#FF3B30]/[0.18] disabled:opacity-50 sm:h-8 sm:gap-1.5 sm:px-2.5 sm:text-xs dark:border-[#FF453A]/35 dark:bg-[#FF453A]/15 dark:text-[#FF6961] dark:hover:bg-[#FF453A]/25 whitespace-nowrap shrink-0"
-                  >
-                    <OctagonX className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                    <span>{stoppingAll ? 'Stopping...' : 'Stop All'}</span>
-                  </button>
-                </HoverHelpText>
-              )}
               {stats.failedCount > 0 && onRetryFailed && (
                 <HoverHelpText
                   align="right"
